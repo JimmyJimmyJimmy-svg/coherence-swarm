@@ -1,0 +1,11 @@
+{
+  "note": "Route list for 'organism browser capture'. Runs as-is against the bundled fixture site (node integrations/browser/fixtures/serve.mjs). Copy it and replace the routes with your own. Fields: docs/BROWSER.md#capture.",
+  "routes": [
+    { "id": "home", "path": "/", "states": ["default"], "cta": "Get a quote" },
+    { "id": "home-menu", "path": "/", "states": ["open"], "stateSteps": { "open": [ { "click": { "role": "button", "name": "Menu" }, "optional": true } ] }, "note": "phone menu opened (the step is optional: there is no menu button on desktop)" },
+    { "id": "signup", "path": "/signup.html", "states": ["default", "invalid"], "stateSteps": { "invalid": [ { "fill": { "label": "Email", "value": "not-an-email" } }, { "click": { "role": "button", "name": "Send" } }, { "wait": 500 } ] }, "cta": "Send" },
+    { "id": "orders", "path": "/app.html", "states": ["default", "loading"], "cta": "New order", "note": "app shell that scrolls inside <main>: the shot grows to show the whole list" },
+    { "id": "missing", "path": "/no-such-page", "states": ["error"], "errorPath": "/no-such-page" },
+    { "id": "account", "path": "/account.html", "states": ["default"], "account": "owner", "note": "needs --auth DIR with owner.json (make it with the login flow and --save-storage)" }
+  ]
+}

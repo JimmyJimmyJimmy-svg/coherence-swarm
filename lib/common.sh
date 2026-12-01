@@ -1,0 +1,76 @@
+# shellcheck shell=bash
+# lib/common.sh — shared helpers for every toolkit script. Source it; do not copy it.
+#   source "$(dirname "$0")/../lib/common.sh"   (adjust the relative path to reach lib/)
+# Never run with `set -x` after load_env: it would print key values.
+
+if [[ -z "${KIT:-}" ]]; then
+  KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+fi
+export KIT
+
+ORGANISM_RESERVED_IDS=" root owner kit organism walls patches surprises archive logs stewards sub-roots templates all none "
+
+log() { printf '[organism] %s\n' "$*" >&2; }
+die() { printf '[organism] error: %s\n' "$*" >&2; exit "${2:-1}"; }
+
+utc_now()   { date -u +%Y-%m-%dT%H:%M:%SZ; }
+utc_stamp() { date -u +%Y-%m-%dT%H-%M-%SZ; }
+
+require_cmd() {
+  local c missing=()
+  for c in "$@"; do command -v "$c" >/dev/null 2>&1 || missing+=("$c"); done
+  ((${#missing[@]} == 0)) || die "missing command(s): ${missing[*]}"
+}
+
+# org_root: echo the organism root. Order: $ORGANISM_ROOT, else nearest ancestor of $PWD with .organism/organism.json.
+org_root() {
+  if [[ -n "${ORGANISM_ROOT:-}" ]]; then
+    [[ -f "$ORGANISM_ROOT/.organism/organism.json" ]] || die "ORGANISM_ROOT=$ORGANISM_ROOT is not an organism (no .organism/organism.json)"
+    printf '%s\n' "$ORGANISM_ROOT"; return 0
+  fi
+  local d; d="$(pwd -P)"
+  while [[ "$d" != "/" ]]; do
+    if [[ -f "$d/.organism/organism.json" ]]; then ORGANISM_ROOT="$d"; export ORGANISM_ROOT; printf '%s\n' "$d"; return 0; fi
+    d="$(dirname "$d")"
+  done
+  die "not inside an organism (run 'organism init <dir>' or set ORGANISM_ROOT)"
+}
+
+registry_path() { printf '%s/.organism/registry.json\n' "$(org_root)"; }
+
+# load_env: export KEY=VALUE lines from $ORGANISM_ROOT/.env without echoing them. Existing env vars win.
+load_env() {
+  local __oe_root __oe_f __oe_line __oe_key __oe_val
+  __oe_root="$(org_root)"; __oe_f="$__oe_root/.env"
+  [[ -f "$__oe_f" ]] || return 0
+  # Rule (same in every loader): a variable already set in the environment wins; otherwise the LAST non-empty
+  # line for that name in .env wins; an empty value means unset (init writes every name empty).
+  local -A __oe_seen=()
+  while IFS= read -r __oe_line || [[ -n "$__oe_line" ]]; do
+    [[ "$__oe_line" =~ ^[[:space:]]*(#|$) ]] && continue
+    [[ "$__oe_line" =~ ^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] || continue
+    __oe_key="${BASH_REMATCH[2]}"; __oe_val="${BASH_REMATCH[3]}"
+    __oe_val="${__oe_val%$'\r'}"; __oe_val="${__oe_val#"${__oe_val%%[![:space:]]*}"}"; __oe_val="${__oe_val%"${__oe_val##*[![:space:]]}"}"   # trim like the Python loader
+    if [[ "$__oe_val" =~ ^\"(.*)\"$ ]] || [[ "$__oe_val" =~ ^\'(.*)\'$ ]]; then __oe_val="${BASH_REMATCH[1]}"; fi
+    [[ -z "$__oe_val" ]] && continue
+    if [[ -n "${!__oe_key:-}" && -z "${__oe_seen[$__oe_key]:-}" ]]; then continue; fi
+    __oe_seen[$__oe_key]=1
+    export "$__oe_key=$__oe_val"
+  done < "$__oe_f"
+}
+
+json_get() { require_cmd jq; jq -er "$2" "$1" 2>/dev/null; }
+
+# atomic_write <path>: stdin -> <path>.tmp.$$ -> mv
+atomic_write() {
+  local p="$1" t; mkdir -p "$(dirname "$p")"; t="$p.tmp.$$"
+  cat > "$t" && mv -f "$t" "$p"
+}
+
+# slug_ok <id>: kebab-case, 2-24 chars, not reserved. Returns 0/1.
+slug_ok() {
+  local s="$1"
+  [[ "$s" =~ ^[a-z][a-z0-9-]{1,23}$ ]] || return 1
+  [[ "$s" != *- && "$s" != *--* ]] || return 1
+  [[ "$ORGANISM_RESERVED_IDS" != *" $s "* ]] || return 1
+}

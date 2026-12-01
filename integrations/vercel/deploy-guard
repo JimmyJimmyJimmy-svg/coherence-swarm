@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""deploy-guard — keep real code out of a NEW Vercel project's first (production) deploy.
+
+  integrations/vercel/deploy-guard --check <project>   read-only: exit 0 if the production slot is held, 3 if empty
+  integrations/vercel/deploy-guard --hold  <project>   WRITE: if empty, deploy an inert noindex placeholder to
+                                                        production, then re-check. Later deploys default to preview.
+Why: Vercel sends the first deploy of a new project to production whatever target you ask for. Run --check before
+the first real deploy of any new project; a gate beats a rule you have to remember. Exit 2 on errors.
+"""
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True  # never write __pycache__ into the kit
+sys.path.insert(0, str(Path(__file__).resolve().parent)); sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_lib"))
+import integ  # noqa: E402
+from vercel_api import Vercel, PLACEHOLDER  # noqa: E402
+
+
+def main() -> int:
+    if len(sys.argv) != 3 or sys.argv[1] not in ("--check", "--hold"):
+        print(__doc__); return 2
+    mode, proj = sys.argv[1], sys.argv[2]
+    integ.setup()
+    try:
+        v = Vercel(); p = v.project(proj)
+        held = v.ready_production_deployments(p["id"])
+    except (ValueError, RuntimeError, KeyError) as e:
+        print(f"GUARD ERROR: {e}"); return 2
+    if held:
+        print(f"GUARD OK: {p.get('name')} production slot held ({len(held)} READY production deployment(s))."); return 0
+    if mode == "--check":
+        print(f"GUARD STOP: {p.get('name')} has no production deployment; the next deploy WILL go to production. "
+              "Run --hold first."); return 3
+    try:
+        d = v.deploy_files(p["name"], PLACEHOLDER, production=True)
+    except RuntimeError as e:
+        print(f"GUARD ERROR: placeholder deploy failed: {e}"); return 2
+    print(f"placeholder deployment {d.get('id')} created (target {d.get('target')}); it may take a minute to be READY."
+          " Re-run --check before deploying real code.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

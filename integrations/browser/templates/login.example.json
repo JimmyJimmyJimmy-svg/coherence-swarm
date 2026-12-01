@@ -1,0 +1,12 @@
+{
+  "name": "login",
+  "note": "Signs in and (with --save-storage DIR/owner.json) saves the signed-in state for 'capture --auth DIR'. The password comes from the environment: FIXTURE_PASSWORD=fixture-password for the bundled fixture site. Never write a password into a flow file.",
+  "width": 1440,
+  "steps": [
+    { "goto": "/login.html" },
+    { "fill": { "label": "Password", "value": "${env:FIXTURE_PASSWORD}", "secret": true } },
+    { "click": { "role": "button", "name": "Sign in" } },
+    { "expect_url": "^/account" },
+    { "expect_text": "Signed in" }
+  ]
+}

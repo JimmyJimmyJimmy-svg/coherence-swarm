@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/site.css"><title>Get a quote: Harbour Joinery</title></head><body>
+<header><a class="brand" href="/">Harbour Joinery</a><button class="menu-btn" aria-expanded="false" aria-controls="nav" aria-label="Menu">Menu</button><nav id="nav"><a href="/">Home</a><a href="/signup.html">Get a quote</a><a href="/account.html">Your account</a></nav></header>
+<main><h1>Get a quote</h1><p class="lede">Tell us where you are and we will call within two working days.</p>
+<form id="f"><label for="name">Name</label><input id="name" name="name" autocomplete="name">
+<label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email">
+<button class="btn" type="submit">Send</button><p id="err" role="alert"></p></form></main>
+<footer><p>Harbour Joinery is a fictional workshop used to test the browser tools. <a href="/signup.html">Get a quote</a></p></footer><script src="/menu.js"></script></body></html>
+<script>
+// attribution from the landing URL, sent at the TOP LEVEL of the body (what the server reads). ?bug=nested reproduces
+// the classic defect: the form nests it, the server reads the top level, and every attribution column stays empty.
+const q = new URLSearchParams(location.search), attribution = { utm_source: q.get("utm_source"), utm_campaign: q.get("utm_campaign") };
+document.getElementById("f").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const base = { name: document.getElementById("name").value, email: document.getElementById("email").value };
+  const payload = q.get("bug") === "nested" ? { ...base, attribution } : { ...base, ...attribution };
+  const r = await fetch("/api/signup", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
+  if (r.ok) location.href = "/thanks.html"; else document.getElementById("err").textContent = "Please check your email address.";
+});
+</script>

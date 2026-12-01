@@ -1,0 +1,6 @@
+Seedling
+Copyright 2026 8020Perform Inc. (operating as Metatron)
+
+Licensed under the Apache License, Version 2.0 (see LICENSE). Third-party components and their licences are listed
+in THIRD_PARTY.md. No third-party packages are bundled; the agent CLIs (Claude Code, Codex, Gemini CLI, OpenCode,
+Antigravity) and service SDKs are installed by you, under their own licences and terms.

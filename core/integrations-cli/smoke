@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""smoke — run integration smoke tests and print a table.
+
+  organism smoke all                  every integration, read-only (missing keys show as SKIP)
+  organism smoke <name> [args...]     one integration; extra args go to its smoke (e.g. --write, --send, --deploy)
+  organism smoke --list               names only
+  organism smoke ... --json           machine-readable result
+
+Exit 0 if nothing FAILed, 1 if any FAIL, 2 usage error. Each smoke has 90 s; a timeout counts as FAIL.
+"""
+from __future__ import annotations
+import json, subprocess, sys
+from pathlib import Path
+
+KIT = Path(__file__).resolve().parents[2]
+INTEG = KIT / "integrations"
+
+
+def names() -> list[str]:
+    return sorted(p.parent.name for p in INTEG.glob("*/smoke") if not p.parent.name.startswith("_"))
+
+
+def run_one(name: str, extra: list[str]) -> dict:
+    try:
+        cp = subprocess.run([str(INTEG / name / "smoke"), *extra], capture_output=True, text=True, timeout=90)
+    except subprocess.TimeoutExpired:
+        return {"name": name, "result": "FAIL", "detail": "timed out after 90 s", "exit": None}
+    line = next((l for l in reversed(cp.stdout.splitlines()) if l.startswith(f"SMOKE {name} ")), "")
+    parts = line.split(" ", 3)
+    result = parts[2] if len(parts) >= 3 else {0: "PASS", 3: "SKIP"}.get(cp.returncode, "FAIL")
+    detail = parts[3] if len(parts) == 4 else (line or (cp.stderr.strip().splitlines() or ["no SMOKE line"])[-1])[:160]
+    if result not in ("PASS", "FAIL", "SKIP"):
+        result = "FAIL"
+    return {"name": name, "result": result, "detail": detail, "exit": cp.returncode}
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    as_json = "--json" in args
+    args = [a for a in args if a != "--json"]
+    if not args or args[0] in ("-h", "--help"):
+        print(__doc__); print("available:", " ".join(names())); return 0 if args else 2
+    if args[0] == "--list":
+        print("\n".join(names())); return 0
+    if args[0] == "all":
+        rows = [run_one(n, []) for n in names()]
+    elif args[0] in names():
+        rows = [run_one(args[0], args[1:])]
+    else:
+        print(f"smoke: unknown integration '{args[0]}'. available: {' '.join(names())}", file=sys.stderr); return 2
+    if as_json:
+        print(json.dumps(rows, indent=1))
+    else:
+        w = max(len(r["name"]) for r in rows)
+        print(f"{'INTEGRATION':<{max(w, 11)}}  RESULT  DETAIL")
+        for r in rows:
+            print(f"{r['name']:<{max(w, 11)}}  {r['result']:<6}  {r['detail']}")
+    return 1 if any(r["result"] == "FAIL" for r in rows) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""send — send one plain-text email through Resend.
+
+  integrations/resend/send --to you@example.com --subject "..." --text "..." [--from "Name <addr>"] --send
+
+Without --send it prints what it would send and exits 0 (dry run). From address: --from, else RESEND_FROM; it must
+be on a domain you verified in Resend. Use a bare address if a display name is rejected.
+Optional --idempotency-key K makes retries safe (Resend ignores a repeat with the same key).
+Exit 0 sent or dry run, 1 refused, 2 usage error.
+"""
+import argparse, sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True  # never write __pycache__ into the kit
+sys.path.insert(0, str(Path(__file__).resolve().parent)); sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_lib"))
+import integ  # noqa: E402
+from resend_api import Resend  # noqa: E402
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--to", required=True, action="append"); ap.add_argument("--subject", required=True)
+    ap.add_argument("--text", required=True); ap.add_argument("--from", dest="sender")
+    ap.add_argument("--idempotency-key"); ap.add_argument("--send", action="store_true")
+    a = ap.parse_args()
+    integ.setup()
+    sender = a.sender or integ.env("RESEND_FROM")
+    if not sender:
+        print("send: no sender (--from or RESEND_FROM)", file=sys.stderr); return 2
+    if not a.send:
+        print(f"dry run: from {sender} to {', '.join(a.to)} subject {a.subject!r} ({len(a.text)} chars). Add --send.")
+        return 0
+    try:
+        r = Resend().send(sender, a.to, a.subject, a.text, a.idempotency_key)
+    except (ValueError, RuntimeError) as e:
+        print(f"send: {e}", file=sys.stderr); return 1
+    print(f"sent: {r.get('id')}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

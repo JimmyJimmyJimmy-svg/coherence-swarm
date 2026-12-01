@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# organism — command-line entry for the seedling toolkit. `organism help` lists the commands.
+set -euo pipefail
+HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+# shellcheck source=../lib/common.sh
+source "$HERE/../lib/common.sh"
+PY="python3 -B"
+
+usage() {
+  cat <<'EOF'
+usage: organism <command> [args]   (every command takes --help)
+
+  init <dir> [--name N]             create a new organism in <dir>
+  doctor                            check tools, pipes, registry, hooks, rules, keys
+  status [<member-id>]              members, live sessions, pending walls
+  speciate steward|subroot|certify  grow a new member (bounds: depth <= 3, children <= 5, disjoint owns)
+  water <member-id> --task "..."    start a session for a member [--pipe P --model M --dry-run --wait --force]
+  wall write|list|ack|check         walls: routine handoffs between members
+  surprise file|list|triage         surprises: disturbances nobody planned for
+  patch apply|list                  patches: structural changes across boundaries
+  archive                           snapshot every CANON.md that changed
+  refresh                           rebuild the four dashboards (walls, patches, surprises, archive)
+  prune                             move old finished walls out of the live channels
+  urgent send|verify                signed URGENT signal to one member
+  rules render|check                regenerate / check the one-source rule copies
+  hooks install                     write .claude/settings.json hooks for this organism
+  agents-md [--report]              repair AGENTS.md -> CLAUDE.md mirrors
+  wake [--apply]                    wake idle members that have old pending walls (dry run by default)
+  sensors drift|host                discipline-drift sensor / host watchdog (file surprises)
+  cron print|install [--yes]        the generic crontab for this organism
+  backup|restore                    archive the organism / restore it into an empty directory
+  env-example                       print the generated env.example (integrations)
+  smoke <name>|all                  run integration smoke tests
+  browser <command>                 headless Chromium checks: setup, check, capture, runtime, flow, review, slot
+EOF
+}
+
+cmd="${1:-help}"; [[ $# -gt 0 ]] && shift
+case "$cmd" in
+  help|-h|--help) usage ;;
+  init)      exec $PY "$KIT/core/init/init.py" "$@" ;;
+  doctor)    exec bash "$KIT/core/doctor/doctor.sh" "$@" ;;
+  status)    exec $PY "$KIT/core/registry/registry.py" status "$@" ;;
+  registry)  exec $PY "$KIT/core/registry/registry.py" "$@" ;;
+  speciate)  exec $PY "$KIT/core/speciate/speciate.py" "$@" ;;
+  water)     exec bash "$KIT/core/water/water.sh" "$@" ;;
+  wall)      exec $PY "$KIT/core/pillars/wall.py" "$@" ;;
+  surprise)  exec $PY "$KIT/core/pillars/surprise.py" "$@" ;;
+  patch)     exec $PY "$KIT/core/pillars/patch.py" "$@" ;;
+  archive)   exec $PY "$KIT/core/pillars/archive.py" "$@" ;;
+  refresh)   exec $PY "$KIT/core/pillars/refresh.py" "$@" ;;
+  prune)     exec $PY "$KIT/core/pillars/prune.py" "$@" ;;
+  urgent)    exec $PY "$KIT/core/pillars/urgent.py" "$@" ;;
+  rules)     exec $PY "$KIT/rules/render.py" "$@" ;;
+  hooks)     exec $PY "$KIT/core/hooks/install.py" "$@" ;;
+  agents-md) exec $PY "$KIT/core/speciate/agents_md.py" "$@" ;;
+  wake)      exec $PY "$KIT/core/wake/wake.py" "$@" ;;
+  sensors)
+    sub="${1:-}"; [[ $# -gt 0 ]] && shift
+    case "$sub" in
+      drift) exec $PY "$KIT/core/sensors/drift.py" "$@" ;;
+      host)  exec bash "$KIT/core/sensors/host_watchdog.sh" "$@" ;;
+      *) echo "usage: organism sensors drift|host [--help]" >&2; exit 2 ;;
+    esac ;;
+  cron)      exec bash "$KIT/core/cron/cron.sh" "$@" ;;
+  browser)   exec bash "$KIT/integrations/browser/browser" "$@" ;;
+  backup|restore) exec $PY "$KIT/core/backup/backup.py" "$cmd" "$@" ;;
+  env-example|smoke)
+    tool="$KIT/core/integrations-cli/${cmd//-/_}"
+    for cand in "$tool" "$tool.py" "$tool.sh"; do
+      if [[ -f "$cand" ]]; then
+        case "$cand" in
+          *.py) exec $PY "$cand" "$@" ;;
+          *) [[ -x "$cand" ]] && exec "$cand" "$@"; exec bash "$cand" "$@" ;;
+        esac
+      fi
+    done
+    die "integrations not installed (no $tool)" ;;
+  *) echo "organism: unknown command '$cmd'" >&2; usage >&2; exit 2 ;;
+esac

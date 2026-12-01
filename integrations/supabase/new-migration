@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""new-migration — print a hardened Supabase migration for one new table (stdout; you save it).
+
+  integrations/supabase/new-migration <table> [--schema public] [--scope-column member_id --claim member_id]
+                                              [--authenticated-read]
+
+Default: RLS on, zero policies (only your server, using the service role, can read/write), anon revoked, self-test.
+--scope-column adds a NOT NULL uuid column and, with --authenticated-read, a SELECT policy that lets a signed-in user
+read only rows whose column matches the JWT claim named by --claim. Tables that must never be reachable over the REST
+API belong in a schema that is not exposed (--schema private_internal; keep it out of the API's exposed schemas).
+"""
+import argparse, re, sys
+from pathlib import Path
+
+TMPL = Path(__file__).resolve().parent / "templates" / "hardened_table.sql.tmpl"
+IDENT = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
+
+
+def render(table, schema="public", scope_column=None, claim=None, authenticated_read=False) -> str:
+    for v in (table, schema, scope_column, claim):
+        if v is not None and not IDENT.match(v):
+            raise ValueError(f"not a safe SQL identifier: {v!r}")
+    ddl = f"  {scope_column} uuid not null,\n" if scope_column else ""
+    if authenticated_read:
+        if not (scope_column and claim):
+            raise ValueError("--authenticated-read needs --scope-column and --claim")
+        policy = (f"revoke all on {schema}.{table} from authenticated;\n"
+                  f"grant select on {schema}.{table} to authenticated;\n"
+                  f"create policy {table}_scoped_read on {schema}.{table} for select to authenticated\n"
+                  f"  using ({scope_column}::text = (auth.jwt() ->> '{claim}'));\n")
+    else:
+        policy = (f"revoke all on {schema}.{table} from authenticated;\n"
+                  "-- Zero policies on purpose: anon and authenticated are denied; the service role bypasses RLS.\n")
+    out = TMPL.read_text()
+    for k, v in {"SCHEMA": schema, "TABLE": table, "SCOPE_COLUMN_DDL": ddl, "POLICY_BLOCK": policy}.items():
+        out = out.replace("{{" + k + "}}", v)
+    return out
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("table"); ap.add_argument("--schema", default="public")
+    ap.add_argument("--scope-column"); ap.add_argument("--claim"); ap.add_argument("--authenticated-read", action="store_true")
+    a = ap.parse_args()
+    try:
+        sys.stdout.write(render(a.table, a.schema, a.scope_column, a.claim, a.authenticated_read))
+    except ValueError as e:
+        print(f"new-migration: {e}", file=sys.stderr); return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

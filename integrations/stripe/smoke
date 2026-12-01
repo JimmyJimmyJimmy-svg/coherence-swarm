@@ -1,0 +1,36 @@
+#!/usr/bin/env python3
+"""smoke — prove the organism's Stripe key works.  integrations/stripe/smoke [--write] [--allow-live]
+Default: read-only (list 1 customer). --write: create one test customer and delete it again.
+Refuses live keys (sk_live_/rk_live_) unless --allow-live. Exit 0 PASS, 1 FAIL, 3 SKIP."""
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True  # never write __pycache__ into the kit
+sys.path.insert(0, str(Path(__file__).resolve().parent)); sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_lib"))
+import integ  # noqa: E402
+from stripe_client import Stripe, LiveKeyRefused  # noqa: E402
+
+N = "stripe"
+if "--help" in sys.argv or "-h" in sys.argv:
+    print(__doc__); sys.exit(0)
+integ.setup()
+integ.skip_if_missing(N, "STRIPE_SECRET_KEY")
+try:
+    s = Stripe(allow_live="--allow-live" in sys.argv)
+except LiveKeyRefused:
+    integ.smoke_exit(N, integ.FAIL, "live key refused; use a test-mode key or pass --allow-live")
+r = s.get("/v1/customers", {"limit": 1})
+if not r.ok:
+    integ.smoke_exit(N, integ.FAIL, "list customers " + integ.err_summary(r))
+why = f"{s.mode} key; customers readable"
+if "--write" in sys.argv:
+    c = s.post("/v1/customers", {"description": "organism smoke test (safe to delete)",
+                                 "metadata": {"created_by": "organism-smoke"}})
+    if not c.ok:
+        integ.smoke_exit(N, integ.FAIL, "create customer " + integ.err_summary(c))
+    cid = (c.json() or {}).get("id", "")
+    d = s.delete(f"/v1/customers/{cid}")
+    if not d.ok or not (d.json() or {}).get("deleted"):
+        integ.smoke_exit(N, integ.FAIL, f"created {cid} but delete failed: " + integ.err_summary(d))
+    why += "; test customer created + deleted"
+integ.smoke_exit(N, integ.PASS, why)

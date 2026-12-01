@@ -1,0 +1,33 @@
+#!/usr/bin/env python3
+"""smoke — check the Cloudflare tunnel tooling.  integrations/cloudflare-tunnel/smoke
+Read-only: cloudflared is installed (version), and every tunnel config this organism generated
+(.organism/cloudflared/*.yml, or CLOUDFLARE_TUNNEL_CONFIG) passes `cloudflared tunnel ingress validate`.
+Never creates or starts a tunnel. Exit 0 PASS, 1 FAIL, 3 SKIP (cloudflared not installed)."""
+import os, shutil, subprocess, sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True  # never write __pycache__ into the kit
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_lib"))
+import integ  # noqa: E402
+
+N = "cloudflare-tunnel"
+if "--help" in sys.argv or "-h" in sys.argv:
+    print(__doc__); sys.exit(0)
+integ.setup()
+if not shutil.which("cloudflared"):
+    integ.smoke_exit(N, integ.SKIP, "cloudflared not installed")
+v = subprocess.run(["cloudflared", "--version"], capture_output=True, text=True, timeout=30)
+if v.returncode != 0:
+    integ.smoke_exit(N, integ.FAIL, "cloudflared --version failed")
+ver = (v.stdout.split() or ["?"])
+ver = next((w for w in ver if w[:1].isdigit()), "?")
+cfgs = [Path(integ.env("CLOUDFLARE_TUNNEL_CONFIG"))] if integ.env("CLOUDFLARE_TUNNEL_CONFIG") else []
+root = integ.find_root()
+if root:
+    cfgs += sorted((root / ".organism" / "cloudflared").glob("*.yml"))
+for c in cfgs:
+    cp = subprocess.run(["cloudflared", "tunnel", "--config", str(c), "ingress", "validate"], capture_output=True,
+                        text=True, timeout=60)
+    if cp.returncode != 0:
+        integ.smoke_exit(N, integ.FAIL, f"config {c.name} invalid: {(cp.stderr or cp.stdout).strip()[-120:]}")
+integ.smoke_exit(N, integ.PASS, f"cloudflared {ver}; {len(cfgs)} tunnel config(s) valid")

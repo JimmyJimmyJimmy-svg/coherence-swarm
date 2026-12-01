@@ -1,0 +1,61 @@
+# Seedling
+
+Grow your own organism of AI agents on your own machine: a root, stewards and sub-roots, each a Claude Code, Codex,
+Gemini CLI, Antigravity or OpenCode session with its own charter, memory and channels. The team that maintains this
+toolkit runs on the same machinery every day. You get the working infrastructure, the integrations and the reasons
+behind the rules on day one, so you don't have to build them yourself.
+
+## What is in the box
+
+| Part | What it gives you | Where |
+|---|---|---|
+| Runtime | `organism` command: init, speciate (grow members within bounds), water (start a session on any of 5 agent CLIs), failover switch, session cap | `bin/`, `core/`, `lib/pipes/` |
+| Coordination | four channels: **walls** (routine handoffs), **patches** (structural changes), **surprises** (things nobody planned for), **archive** (append-only canon history), plus signed URGENT signals and dashboards | `core/pillars/` |
+| Discipline | rules generated from one source into every session prompt and a pre-tool hook; drift sensor; wake gate for stalled work | `rules/`, `core/hooks/`, `core/sensors/`, `core/wake/` |
+| Operations | crontab generator, host watchdogs, encrypted backup and restore, `doctor` | `core/cron/`, `core/backup/`, `core/doctor/` |
+| Integrations | Stripe, Supabase, Vercel, Telegram, Resend, Namecheap DNS, Google (GA4 / Search Console), Cloudflare Tunnel, GitHub: each with setup guide, minimum permissions, read-only smoke test | `integrations/` |
+| Browser checks | `organism browser`: headless Chromium for every member. Layout and legibility checks at 5 widths, route x state x width x theme capture, runtime errors, real user journeys that check the request body the page sends, an independent design-review loop with a 5-pass limit, shared browser slots with a memory guard. Bundled fixture site. Why: [docs/BROWSER.md](docs/BROWSER.md) | `integrations/browser/` |
+| Theory | why the rules are what they are: coherence and the three budgets, the seeding protocol, speciation triggers, coordination canon, patterns | `theory/` |
+
+## Quick start
+
+```bash
+git clone https://github.com/JimmyJimmyJimmy-svg/coherence-swarm.git ~/seedling
+export PATH="$HOME/seedling/bin:$PATH"
+organism init ~/my-org --name my-org --binder "Keep the shop's orders, invoices and support running."
+cd ~/my-org
+organism doctor
+organism speciate steward ops --binder "Keep billing and support working."
+organism speciate subroot sub-billing --parent steward-ops --binder "Invoices go out correct and on time."
+organism water sub-billing --task "Read your seed wall and write a handshake wall to steward-ops." --dry-run
+```
+
+Then follow [docs/QUICKSTART.md](docs/QUICKSTART.md). Next steps: [docs/SPECIATION.md](docs/SPECIATION.md) (when and
+how to grow), [docs/OPERATIONS.md](docs/OPERATIONS.md) (cron, hooks, backups, failover),
+[docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) (keys and smoke tests), [theory/README.md](theory/README.md).
+
+## Your keys
+
+Keys go only in your organism's `.env` (mode 600, git-ignored). `organism env-example` lists every variable with a
+one-line comment; each integration's `SETUP.md` says where to get the key and the minimum permissions. Smoke tests are
+read-only unless you pass `--write`, `--send` or `--deploy`; payment smokes refuse live keys. See [SECURITY.md](SECURITY.md).
+
+## Two directories
+
+The toolkit you cloned (the kit) is code only and is never written at run time; update it with `git pull`. Your
+organism (made by `organism init`) holds your charters, canon, state and channels; keep it in its own git repository.
+
+## Always-on servers
+
+This toolkit runs members as sessions under your user account. For a hardened, always-on multi-user box (systemd
+dispatcher, sealed rules, key proxy) see the `harness/` directory of the One repository (https://github.com/JimmyJimmyJimmy-svg/one).
+
+## Tests
+
+`bash tests/run_all.sh` runs every test with stub agent CLIs and fake APIs: no network, no keys, about a minute.
+The browser tests also need Chromium (`organism browser setup`); without it they print SKIP, and with
+`BROWSER_TESTS_REQUIRED=1` a missing Chromium is a failure. With Chromium they add about four minutes.
+
+## Licence
+
+Apache License 2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)). Agent CLIs and services you connect have their own terms.

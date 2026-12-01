@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""smoke — prove headless Chromium starts and renders a page here.  integrations/browser/smoke
+Local only (renders an inline page; no network). Exit 0 PASS, 1 FAIL, 3 SKIP (Node.js, playwright-core or Chromium
+not installed: run `organism browser setup`)."""
+import shutil, subprocess, sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True  # never write __pycache__ into the kit
+N = "browser"
+if "--help" in sys.argv or "-h" in sys.argv:
+    print(__doc__); sys.exit(0)
+
+
+def done(result, why):
+    print(f"SMOKE {N} {result} {why}")
+    sys.exit({"PASS": 0, "SKIP": 3}.get(result, 1))
+
+
+node = shutil.which("node")
+if not node:
+    done("SKIP", "Node.js not installed (need 18+; then organism browser setup)")
+common = (Path(__file__).resolve().parent / "lib" / "common.mjs").as_uri()
+js = f"""
+import {{ withBrowser, NoBrowser }} from "{common}";
+try {{
+  const [w, v] = await withBrowser(async (b) => {{ const p = await b.newPage({{ viewport: {{ width: 390, height: 844 }} }});
+    await p.setContent('<meta name="viewport" content="width=device-width"><h1 style="font:32px serif">smoke</h1>');
+    return [await p.evaluate(() => document.querySelector("h1").getBoundingClientRect().width), b.version()]; }});
+  console.log(w > 0 ? `PASS Chromium ${{v}} rendered a page` : "FAIL page rendered with zero width");
+}} catch (e) {{ console.log((e instanceof NoBrowser ? "SKIP " : "FAIL ") + String(e.message).split("\\n")[0]); }}
+"""
+try:
+    cp = subprocess.run([node, "--input-type=module", "-e", js], capture_output=True, text=True, timeout=80)
+except subprocess.TimeoutExpired:
+    done("FAIL", "Chromium did not start within 80 s")
+line = (cp.stdout.strip().splitlines() or [""])[-1]
+result, _, why = line.partition(" ")
+if result not in ("PASS", "SKIP", "FAIL"):
+    done("FAIL", (cp.stderr.strip().splitlines() or ["node failed"])[-1][:160])
+done(result, why)

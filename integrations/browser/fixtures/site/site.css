@@ -1,0 +1,27 @@
+:root { --ink: #1b1d1f; --paper: #fbf8f2; --accent: #8a3b12; --muted: #4a4f55; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 17px/1.55 sans-serif; color: var(--ink); background: var(--paper); }
+h1, h2 { font-family: serif; line-height: 1.1; }
+header { display: flex; align-items: center; justify-content: space-between; padding: 12px 24px; background: var(--paper); border-bottom: 1px solid #d8d2c6; }
+.brand { font-family: serif; font-size: 22px; color: var(--ink); text-decoration: none; padding: 10px 0; display: inline-block; }
+nav a { color: var(--ink); text-decoration: none; padding: 12px 10px; display: inline-block; }
+.menu-btn { display: none; font: inherit; min-width: 48px; min-height: 48px; background: var(--ink); color: #fff; border: 0; border-radius: 6px; }
+main { max-width: 1100px; margin: 0 auto; padding: 48px 24px; }
+.hero { display: grid; grid-template-columns: 3fr 2fr; gap: 40px; align-items: start; }
+.hero h1 { font-size: 56px; margin: 0 0 16px; }
+.lede { font-size: 21px; color: var(--muted); margin: 0 0 24px; }
+.btn { display: inline-block; background: var(--accent); color: #fff; padding: 14px 22px; border-radius: 6px; text-decoration: none; font-weight: 700; }
+.hero img, .work img { width: 100%; height: auto; border-radius: 8px; display: block; }
+.work { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 56px; }
+footer { padding: 32px 24px; border-top: 1px solid #d8d2c6; color: var(--muted); }
+footer a { color: var(--ink); }
+label { display: block; margin: 16px 0 6px; font-weight: 700; }
+input { font: inherit; font-size: 16px; width: 100%; max-width: 420px; padding: 12px; border: 1px solid #8d8679; border-radius: 6px; background: #fff; }
+button.btn { border: 0; font: inherit; font-weight: 700; margin-top: 20px; cursor: pointer; min-height: 48px; }
+@media (max-width: 767px) {
+  nav { display: none; } nav.open { display: block; position: absolute; top: 72px; left: 0; right: 0; background: var(--paper); padding: 12px 24px; }
+  nav.open a { display: block; }
+  .menu-btn { display: inline-block; }
+  .hero { grid-template-columns: 1fr; } .hero h1 { font-size: 38px; }
+  .work { grid-template-columns: 1fr; }
+}

@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+"""smoke — prove the organism's Supabase access works.  integrations/supabase/smoke
+Read-only: lists projects with SUPABASE_ACCESS_TOKEN; if SUPABASE_URL and SUPABASE_ANON_KEY are set, also pings that
+project's auth health endpoint with the public key. Exit 0 PASS, 1 FAIL, 3 SKIP."""
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True  # never write __pycache__ into the kit
+sys.path.insert(0, str(Path(__file__).resolve().parent)); sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_lib"))
+import integ  # noqa: E402
+from supabase_api import Supabase  # noqa: E402
+
+N = "supabase"
+if "--help" in sys.argv or "-h" in sys.argv:
+    print(__doc__); sys.exit(0)
+integ.setup()
+integ.skip_if_missing(N, "SUPABASE_ACCESS_TOKEN")
+try:
+    ps = Supabase().projects()
+except RuntimeError as e:
+    integ.smoke_exit(N, integ.FAIL, str(e))
+healthy = sum(1 for p in ps if p.get("status") == "ACTIVE_HEALTHY")
+why = f"{len(ps)} project(s), {healthy} healthy"
+url, anon = integ.env("SUPABASE_URL").rstrip("/"), integ.env("SUPABASE_ANON_KEY")
+if url and anon:
+    r = integ.request("GET", url + "/auth/v1/health", headers={"apikey": anon})
+    if not r.ok:
+        integ.smoke_exit(N, integ.FAIL, why + "; project ping " + integ.err_summary(r))
+    why += "; project reachable with public key"
+integ.smoke_exit(N, integ.PASS, why)

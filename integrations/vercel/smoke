@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""smoke — prove the organism's Vercel token works.  integrations/vercel/smoke [--deploy]
+Default read-only: who am I + list projects. --deploy (WRITE): deploy an inert noindex placeholder as a PREVIEW of the
+project named in VERCEL_SMOKE_PROJECT, and only if deploy-guard says its production slot is already held.
+Exit 0 PASS, 1 FAIL, 3 SKIP."""
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True  # never write __pycache__ into the kit
+sys.path.insert(0, str(Path(__file__).resolve().parent)); sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_lib"))
+import integ  # noqa: E402
+from vercel_api import Vercel, PLACEHOLDER  # noqa: E402
+
+N = "vercel"
+if "--help" in sys.argv or "-h" in sys.argv:
+    print(__doc__); sys.exit(0)
+integ.setup()
+integ.skip_if_missing(N, "VERCEL_TOKEN")
+try:
+    v = Vercel(); u = v.user(); ps = v.projects(limit=20)
+except RuntimeError as e:
+    integ.smoke_exit(N, integ.FAIL, str(e))
+scope = "team" if v.team else "personal account"
+why = f"signed in ({scope}); {len(ps)} project(s) listed"
+if "--deploy" in sys.argv:
+    integ.skip_if_missing(N, "VERCEL_SMOKE_PROJECT")
+    try:
+        p = v.project(integ.env("VERCEL_SMOKE_PROJECT"))
+        if not v.ready_production_deployments(p["id"]):
+            integ.smoke_exit(N, integ.FAIL, "smoke project has no production deployment; run deploy-guard --hold first")
+        d = v.deploy_files(p["name"], PLACEHOLDER, production=False)
+    except RuntimeError as e:
+        integ.smoke_exit(N, integ.FAIL, str(e))
+    if d.get("target") == "production":
+        integ.smoke_exit(N, integ.FAIL, "deployment went to production; check the project settings")
+    why += f"; preview deployment {d.get('id')} created"
+integ.smoke_exit(N, integ.PASS, why)

@@ -1,0 +1,27 @@
+#!/usr/bin/env python3
+"""smoke — prove the organism's Google service account works.  integrations/google/smoke
+Read-only: mints a token (scope webmasters.readonly) and lists the Search Console sites the service account was added
+to. Zero sites still passes (add the account as a user on each property; see SETUP.md). Exit 0 PASS, 1 FAIL, 3 SKIP."""
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True  # never write __pycache__ into the kit
+sys.path.insert(0, str(Path(__file__).resolve().parent)); sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_lib"))
+import integ  # noqa: E402
+from google_auth import access_token, GoogleAuthError  # noqa: E402
+
+N = "google"
+if "--help" in sys.argv or "-h" in sys.argv:
+    print(__doc__); sys.exit(0)
+integ.setup()
+integ.skip_if_missing(N, "GOOGLE_APPLICATION_CREDENTIALS")
+try:
+    tok = access_token(integ.env("GOOGLE_APPLICATION_CREDENTIALS"), ["webmasters.readonly"])
+except GoogleAuthError as e:
+    integ.smoke_exit(N, integ.FAIL, str(e))
+base = (integ.env("GOOGLE_API_BASE") or "https://www.googleapis.com").rstrip("/")
+r = integ.request("GET", base + "/webmasters/v3/sites", headers={"Authorization": f"Bearer {tok}"})
+if not r.ok:
+    integ.smoke_exit(N, integ.FAIL, "Search Console sites " + integ.err_summary(r))
+n = len((r.json() or {}).get("siteEntry", []))
+integ.smoke_exit(N, integ.PASS, f"token minted; {n} Search Console site(s) visible")

@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Broken on purpose</title>
+<style>body{margin:0;font:15px sans-serif}nav a{padding:4px}.wide{width:1600px;height:20px;background:#ccc}.pale{color:#bbb;background:#fff}
+@media(max-width:767px){nav{display:none}}</style></head><body>
+<header><nav><a href="/">Home</a><a href="/signup.html">Quote</a><a href="/about">About</a></nav></header>
+<h1>This headline is far too long for a first screen and keeps going well past the point where anyone would read it on a phone or even a desktop</h1>
+<p class="pale">Lorem ipsum dolor sit amet, pale text nobody can read.</p>
+<div class="wide"></div>
+<img src="/img/kitchen.svg" width="400" height="300" alt="one"><img src="/img/kitchen.svg" width="400" height="300" alt="two">
+<img src="/img/missing.png" width="200" height="150" alt="missing">
+<script>console.error("fixture console error"); setTimeout(() => { throw new Error("fixture uncaught error"); }, 10);</script>
+</body></html>

@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+"""token — print a Google access token for the organism's service account (stdout only; pipe it, never save it).
+
+  TOKEN=$(integrations/google/token webmasters.readonly analytics.readonly)
+
+Scopes: short names (webmasters.readonly) or full URLs. Key file: GOOGLE_APPLICATION_CREDENTIALS. Exit 0 ok, 1 error.
+"""
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True  # never write __pycache__ into the kit
+sys.path.insert(0, str(Path(__file__).resolve().parent)); sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_lib"))
+import integ  # noqa: E402
+from google_auth import access_token, GoogleAuthError  # noqa: E402
+
+if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help"):
+    print(__doc__); sys.exit(0 if len(sys.argv) > 1 else 2)
+integ.setup()
+if not integ.env("GOOGLE_APPLICATION_CREDENTIALS"):
+    print("token: GOOGLE_APPLICATION_CREDENTIALS is not set", file=sys.stderr); sys.exit(1)
+try:
+    print(access_token(integ.env("GOOGLE_APPLICATION_CREDENTIALS"), sys.argv[1:]))
+except GoogleAuthError as e:
+    print(f"token: {e}", file=sys.stderr); sys.exit(1)

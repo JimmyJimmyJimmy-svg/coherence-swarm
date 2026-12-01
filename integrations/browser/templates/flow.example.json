@@ -1,0 +1,16 @@
+{
+  "name": "signup",
+  "note": "Fills the quote form like a visitor arriving from a campaign link and checks the request body the page really sends. Runs as-is against the bundled fixture site. Step language: docs/BROWSER.md#flow.",
+  "width": 390,
+  "steps": [
+    { "goto": "/signup.html?utm_source=newsletter&utm_campaign=spring" },
+    { "fill": { "label": "Name", "value": "Test Visitor" } },
+    { "fill": { "label": "Email", "value": "test+${run:id}@example.com" } },
+    { "expect_request": { "url": "/api/signup$", "method": "POST", "body_has": ["email", "utm_source", "utm_campaign"], "body_equals": { "utm_source": "newsletter" }, "status": 200 } },
+    { "click": { "role": "button", "name": "Send" } },
+    { "await_requests": 10000 },
+    { "expect_url": "^/thanks" },
+    { "expect_text": "we have your details" },
+    { "screenshot": "thanks" }
+  ]
+}

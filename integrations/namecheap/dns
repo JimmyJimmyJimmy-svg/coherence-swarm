@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""dns — safe Namecheap DNS edits. Namecheap's setHosts REPLACES THE WHOLE ZONE, so every write here reads all
+records first, saves a backup, writes everything back plus your one change, then re-reads and verifies.
+
+  integrations/namecheap/dns get <domain>
+  integrations/namecheap/dns upsert <domain> <host> <A|AAAA|CNAME|TXT|MX|URL> <value> [--ttl 1800] [--mx-pref 10] [--apply]
+  integrations/namecheap/dns restore <backup.json> [--apply]
+
+Dry run by default: shows the change; --apply writes. A, AAAA, CNAME replace the record of that host and type;
+TXT and MX are added beside existing ones. A CNAME next to other records on the same host is refused.
+Backups: <organism>/.organism/backups/dns/<domain>_<stamp>.json. Exit 0 ok/no-op, 1 refused or verify failed, 2 usage.
+Auth: NAMECHEAP_API_USER, NAMECHEAP_API_KEY, NAMECHEAP_CLIENT_IP (this machine's public IP, whitelisted in Namecheap).
+NAMECHEAP_API_BASE switches to the sandbox (https://api.sandbox.namecheap.com/xml.response) or a test server.
+"""
+from __future__ import annotations
+
+import json, sys, time
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+sys.dont_write_bytecode = True  # never write __pycache__ into the kit
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_lib"))
+import integ  # noqa: E402
+
+NS = {"nc": "http://api.namecheap.com/xml.response"}
+KEYS = ("NAMECHEAP_API_USER", "NAMECHEAP_API_KEY", "NAMECHEAP_CLIENT_IP")
+REPLACE_TYPES = {"A", "AAAA", "CNAME", "URL", "URL301", "FRAME"}
+
+
+class NCError(Exception):
+    pass
+
+
+def call(command: str, extra: dict, post: bool = False) -> ET.Element:
+    m = integ.missing(*KEYS)
+    if m:
+        raise NCError("missing " + ",".join(m))
+    base = integ.env("NAMECHEAP_API_BASE") or "https://api.namecheap.com/xml.response"
+    user = integ.env("NAMECHEAP_API_USER")
+    params = {"ApiUser": user, "ApiKey": integ.env("NAMECHEAP_API_KEY"), "UserName": user,
+              "ClientIp": integ.env("NAMECHEAP_CLIENT_IP"), "Command": command, **extra}
+    r = integ.request("POST", base, form=params) if post else integ.request("GET", base, params=params)
+    if not r.ok:
+        raise NCError(f"{command}: http {r.status}")
+    try:
+        root = ET.fromstring(r.body)
+    except ET.ParseError:
+        raise NCError(f"{command}: response is not XML") from None
+    if root.get("Status") != "OK":
+        errs = [e.text or "" for e in root.findall(".//nc:Errors/nc:Error", NS)]
+        raise NCError(f"{command}: {'; '.join(errs)[:200]}")
+    return root
+
+
+def split(domain: str) -> tuple[str, str]:
+    sld, _, tld = domain.strip(".").partition(".")
+    if not sld or not tld:
+        raise NCError(f"not a domain: {domain}")
+    return sld, tld
+
+
+def get_hosts(domain: str) -> tuple[list[dict], str]:
+    sld, tld = split(domain)
+    res = call("namecheap.domains.dns.getHosts", {"SLD": sld, "TLD": tld}).find(".//nc:DomainDNSGetHostsResult", NS)
+    if res is None:
+        raise NCError("getHosts: no result")
+    if res.get("IsUsingOurDNS", "").lower() != "true":
+        raise NCError("domain does not use Namecheap DNS; refusing (records would not apply)")
+    hosts = [{"Name": h.get("Name"), "Type": h.get("Type"), "Address": h.get("Address"), "TTL": h.get("TTL") or "1800",
+              "MXPref": h.get("MXPref") or "10"} for h in res.findall("nc:host", NS)]
+    return hosts, res.get("EmailType") or "NONE"
+
+
+def set_hosts(domain: str, hosts: list[dict], email_type: str) -> None:
+    sld, tld = split(domain)
+    extra = {"SLD": sld, "TLD": tld, "EmailType": email_type}
+    if any(h["Type"] == "MX" for h in hosts) and email_type in ("NONE", ""):
+        extra["EmailType"] = "MX"
+    for i, h in enumerate(hosts, 1):
+        extra.update({f"HostName{i}": h["Name"], f"RecordType{i}": h["Type"], f"Address{i}": h["Address"],
+                      f"TTL{i}": h.get("TTL") or "1800"})
+        if h["Type"] == "MX":
+            extra[f"MXPref{i}"] = h.get("MXPref") or "10"
+    call("namecheap.domains.dns.setHosts", extra, post=True)
+
+
+def key(h: dict) -> tuple:
+    return (h["Name"], h["Type"], h["Address"])
+
+
+def plan(hosts: list[dict], host: str, typ: str, value: str, ttl: str, mx: str) -> list[dict] | None:
+    """New full record list, or None if the record already exists exactly. Raises NCError on a conflict."""
+    same = [h for h in hosts if h["Name"] == host]
+    if any(h["Type"] == typ and h["Address"] == value for h in same):
+        return None
+    if typ == "CNAME" and any(h["Type"] != "CNAME" for h in same):
+        raise NCError(f"{host} already has other records; a CNAME must stand alone")
+    if typ != "CNAME" and any(h["Type"] == "CNAME" for h in same):
+        raise NCError(f"{host} is a CNAME; remove it before adding {typ}")
+    keep = [h for h in hosts if not (typ in REPLACE_TYPES and h["Name"] == host and h["Type"] == typ)]
+    return keep + [{"Name": host, "Type": typ, "Address": value, "TTL": ttl, "MXPref": mx}]
+
+
+def backup(domain: str, hosts: list[dict], email_type: str) -> Path:
+    d = integ.organism_dir("backups", "dns"); d.chmod(0o700)
+    stamp, n = time.strftime('%Y%m%dT%H%M%SZ', time.gmtime()), 0
+    p = d / f"{domain}_{stamp}.json"
+    while p.exists():  # never overwrite an earlier backup taken in the same second
+        n += 1; p = d / f"{domain}_{stamp}_{n}.json"
+    p.write_text(json.dumps({"domain": domain, "EmailType": email_type, "hosts": hosts}, indent=1))
+    return p
+
+
+def write_verified(domain: str, new: list[dict], email_type: str, bk: Path) -> int:
+    set_hosts(domain, new, email_type)
+    after, _ = get_hosts(domain)
+    if sorted(map(key, after)) != sorted(map(key, new)):
+        print(f"VERIFY FAILED: zone differs from what was written. Restore: dns restore {bk} --apply")
+        return 1
+    print(f"applied and verified ({len(after)} records). backup: {bk}")
+    return 0
+
+
+def main() -> int:
+    a = sys.argv[1:]
+    apply = "--apply" in a
+    opts = {}
+    for flag in ("--ttl", "--mx-pref"):
+        if flag in a:
+            i = a.index(flag); opts[flag] = a[i + 1] if i + 1 < len(a) else ""; del a[i:i + 2]
+    a = [x for x in a if x != "--apply"]
+    if not a or a[0] in ("-h", "--help"):
+        print(__doc__); return 0 if a else 2
+    integ.setup()
+    try:
+        if a[0] == "get" and len(a) == 2:
+            hosts, et = get_hosts(a[1])
+            print(f"{a[1]}: {len(hosts)} record(s), EmailType={et}")
+            for h in sorted(hosts, key=key):
+                print(f"  {h['Name']:<24} {h['Type']:<6} {h['Address']}  ttl={h['TTL']}")
+            return 0
+        if a[0] == "upsert" and len(a) == 5:
+            domain, host, typ, value = a[1], a[2], a[3].upper(), a[4]
+            hosts, et = get_hosts(domain)
+            new = plan(hosts, host, typ, value, opts.get("--ttl", "1800"), opts.get("--mx-pref", "10"))
+            if new is None:
+                print(f"already set: {host}.{domain} {typ} {value}"); return 0
+            old = [h["Address"] for h in hosts if h["Name"] == host and h["Type"] == typ]
+            verb = "replace" if typ in REPLACE_TYPES and old else "add"
+            print(f"{verb}: {host}.{domain} {typ} {', '.join(old) + ' -> ' if verb == 'replace' else ''}{value}"
+                  f"  ({len(hosts)} existing records kept as they are)")
+            if not apply:
+                print("dry run: add --apply to write"); return 0
+            return write_verified(domain, new, et, backup(domain, hosts, et))
+        if a[0] == "restore" and len(a) == 2:
+            b = json.loads(Path(a[1]).read_text())
+            hosts, et = get_hosts(b["domain"])
+            print(f"restore {b['domain']}: {len(hosts)} current -> {len(b['hosts'])} records from backup")
+            if not apply:
+                print("dry run: add --apply to write"); return 0
+            return write_verified(b["domain"], b["hosts"], b.get("EmailType") or "NONE", backup(b["domain"], hosts, et))
+    except NCError as e:
+        print(f"dns: {e}", file=sys.stderr); return 1
+    print(__doc__); return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

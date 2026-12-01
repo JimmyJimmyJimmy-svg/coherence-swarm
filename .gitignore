@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+/tmp/
+.env
+.env.*
+!env.example
+integrations/browser/node_modules/
+integrations/browser/package-lock.json
+browser-check/
+browser-capture/
+browser-runtime/
+browser-flow/

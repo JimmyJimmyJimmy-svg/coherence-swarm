@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""tunnel-setup — expose one local service on your own hostname through a named Cloudflare tunnel (no open ports).
+
+  integrations/cloudflare-tunnel/tunnel-setup <name> <hostname> <local-url> [--apply]
+  e.g.  tunnel-setup organism-hooks hooks.example.com http://127.0.0.1:8787 --apply
+
+Dry run by default: prints the plan and the config it would write. --apply:
+  1. reuses the tunnel <name> or creates it (needs a one-time `cloudflared tunnel login`)
+  2. writes <organism>/.organism/cloudflared/<name>.yml and validates it with cloudflared
+  3. points <hostname> at the tunnel (`cloudflared tunnel route dns`; the zone must be on your Cloudflare account)
+  4. writes a user systemd unit ~/.config/systemd/user/cloudflared-<name>.service and prints the command to start it
+It never starts the service itself. Exit 0 ok, 1 cloudflared error, 2 usage. CLOUDFLARED_DIR overrides ~/.cloudflared.
+"""
+from __future__ import annotations
+import json, os, re, shutil, subprocess, sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.dont_write_bytecode = True  # never write __pycache__ into the kit
+sys.path.insert(0, str(HERE.parent / "_lib"))
+import integ  # noqa: E402
+
+NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
+HOST_RE = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
+URL_RE = re.compile(r"^(https?|tcp|ssh|unix)://[^\s]+$")
+
+
+def render(tmpl: str, **kw) -> str:
+    s = (HERE / "templates" / tmpl).read_text()
+    for k, v in kw.items():
+        s = s.replace("{{" + k + "}}", str(v))
+    return s
+
+
+def cf(*args, check=True) -> subprocess.CompletedProcess:
+    cp = subprocess.run(["cloudflared", *args], capture_output=True, text=True, timeout=120)
+    if check and cp.returncode != 0:
+        raise RuntimeError(f"cloudflared {' '.join(args[:3])} failed: {(cp.stderr or cp.stdout).strip()[-300:]}")
+    return cp
+
+
+def find_tunnel(name: str) -> str | None:
+    out = cf("tunnel", "list", "--output", "json").stdout
+    for t in json.loads(out or "[]"):
+        if t.get("name") == name and not t.get("deleted_at"):
+            return t.get("id")
+    return None
+
+
+def main() -> int:
+    args = [a for a in sys.argv[1:] if a != "--apply"]
+    apply = "--apply" in sys.argv
+    if len(args) != 3 or args[0] in ("-h", "--help"):
+        print(__doc__); return 0 if args[:1] in (["-h"], ["--help"]) else 2
+    name, host, url = args
+    if not NAME_RE.match(name) or not HOST_RE.match(host.lower()) or not URL_RE.match(url):
+        print("tunnel-setup: bad name, hostname or local url", file=sys.stderr); return 2
+    integ.setup()
+    cfdir = Path(os.environ.get("CLOUDFLARED_DIR") or Path.home() / ".cloudflared")
+    unit_dir = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "systemd" / "user"
+    root = integ.find_root()
+    cfg_path = (root / ".organism" / "cloudflared" if root else cfdir) / f"{name}.yml"
+    if not apply:
+        print(f"plan: tunnel {name} -> {host} -> {url}")
+        print(f"  config: {cfg_path}\n  unit:   {unit_dir / f'cloudflared-{name}.service'}\n--- config preview ---")
+        print(render("config.yml.tmpl", NAME=name, TUNNEL_ID="<tunnel id>", CRED_FILE=cfdir / "<tunnel id>.json",
+                     HOSTNAME=host, LOCAL_URL=url), end="")
+        print("dry run: add --apply to create it"); return 0
+    if not shutil.which("cloudflared"):
+        print("tunnel-setup: cloudflared is not installed (see SETUP.md)", file=sys.stderr); return 1
+    if not (cfdir / "cert.pem").is_file():
+        print(f"tunnel-setup: run `cloudflared tunnel login` first (no {cfdir / 'cert.pem'})", file=sys.stderr); return 1
+    try:
+        tid = find_tunnel(name)
+        if not tid:
+            cf("tunnel", "create", name)
+            tid = find_tunnel(name)
+            if not tid:
+                raise RuntimeError("tunnel created but not found in `tunnel list`")
+            print(f"created tunnel {name}")
+        else:
+            print(f"reusing tunnel {name}")
+        cfg_path.parent.mkdir(parents=True, exist_ok=True)
+        cfg_path.write_text(render("config.yml.tmpl", NAME=name, TUNNEL_ID=tid, CRED_FILE=cfdir / f"{tid}.json",
+                                   HOSTNAME=host, LOCAL_URL=url))
+        cf("tunnel", "--config", str(cfg_path), "ingress", "validate")
+        cf("tunnel", "route", "dns", name, host)
+    except (RuntimeError, ValueError, subprocess.TimeoutExpired) as e:
+        print(f"tunnel-setup: {e}", file=sys.stderr); return 1
+    unit_dir.mkdir(parents=True, exist_ok=True)
+    unit = unit_dir / f"cloudflared-{name}.service"
+    unit.write_text(render("cloudflared-tunnel.service.tmpl", NAME=name, CLOUDFLARED=shutil.which("cloudflared"),
+                           CONFIG=cfg_path))
+    print(f"config {cfg_path} (validated); dns {host} -> tunnel; unit {unit}")
+    print(f"start it:  systemctl --user daemon-reload && systemctl --user enable --now cloudflared-{name}")
+    print("keep it running after logout:  loginctl enable-linger $USER")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

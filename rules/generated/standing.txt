@@ -1,0 +1,53 @@
+=== STANDING RULES (generated from the toolkit's rules/source.json) ===
+rules v1 sha256:0de57d6a
+Core rules F-CT-1 to F-CT-16:
+  F-CT-1    PATTERN-LOCALITY              Every 'X works / is best' claim: name the setting (scaffold). No setting = category error.
+  F-CT-2    MECHANISM-CROSS               Every general claim: count the settings measured. One = PRELIMINARY.
+  F-CT-3    HODGE-ORTHOGONALITY           Every cost diagnosis: throughput, complexity or leakage? Never merge them.
+  F-CT-4    IRREDUCIBLE-OPENNESS          Every 'done' claim: say what was checked and what stays open. Goal Sel >= 0, never zero leakage.
+  F-CT-5    SEL-GATE                      Every keep-or-kill: Sel = CL - <λ,B> >= 0. Default gate 3 of 5.
+  F-CT-6    BINDER-INCLUSION              Every scope: include the binder (level 3 for decisions, level 2 minimum in briefs). Owner decisions: ask.
+  F-CT-7    FUNCTORIALITY                 Every delegation: frame the question; do not pre-supply the answer.
+  F-CT-8    POLYCRYSTALLINE-TAU           Every interface: match the neighbour. Cost = mismatched shared objects (linear, SA-5), not an angle.
+  F-CT-9    ADAPTATION-REQUIRED           Every 'leave it': check against current disturbances first.
+  F-CT-10   LOCAL-ADDITIVITY              Every split: disjoint parts, so costs add and each part can be improved alone.
+  F-CT-12   SENSORY-GROUND-TRUTH          Every 'X is running / landed / passing': check with ls, ps, git, tests first.
+  F-CT-13   SELECTION-PRESSURE-ALIGNMENT  Before axis-specific machinery: (1) signal non-degenerate, (2) varies with outcome on real data, (3) quick test beats nothing. All three.
+  F-CT-14   CANON-CONTINUITY              Every design or fix: read CANON.md and search for an existing solution first.
+  F-CT-15   OBSERVABLE-NON-DEGENERACY     Before relying on a metric or label: verify it moves on real data; a pure difference of one quantity carries no cycle information.
+  F-CT-16   LITERATURE-SCAFFOLD-INCLUSION New problem: look for an established method (standard, RFC, published practice) before deriving one; cite it.
+Drift guards F-DRIFT-1 to F-DRIFT-5:
+  F-DRIFT-1 CONTRADICTION-STOP            Contradiction (wall vs memory, check vs claim): stop, reread, re-verify.
+  F-DRIFT-2 VERIFY-BEFORE-RECOMMEND       Before acting on a remembered file/process/wall: ls/grep/ps first.
+  F-DRIFT-3 CITATION-REQUIREMENT          Every wall and brief: cite the applicable rule ids in `citations`.
+  F-DRIFT-4 REINJECTION-ON-HIGH-P         Rules live in charters + dispatch prompt + hooks, generated from one source. Removing a site = drift.
+  F-DRIFT-5 ANTIBINDER-STATEMENT          Every wall: anti_binder {statement, why_rejected, resurrection_condition}.
+Splitting work across helpers SA-1 to SA-12:
+  SA-1      UNIT                          Helpers: disjoint write sets, no producer-consumer edge inside a wave, own acceptance check.
+  SA-2      GATE                          Split only if each unit >= ~5 min and the split >= ~15 min, or one context cannot hold the job. Never for cost.
+  SA-2b     CHECKING IS EXEMPT            An independent checker is always allowed, and required before outside-facing work is called done.
+  SA-3      CLASS                         Each helper is a decomposition unit or a checker; checkers get artifacts, claims labelled as claims.
+  SA-4      SHARED CORE FIRST             Coupled builds: write the shared core first, pass it by path, frozen for the wave.
+  SA-5      COUPLING FORM                 Boundary cost between sessions = mismatched shared objects, linear, weighted by use.
+  SA-6      WIDTH                         Width = units that pass SA-2, bounded by read-back and resources. No fixed width.
+  SA-7      NO MID-FLIGHT RELAY           No helper-to-helper relay; correct by re-issuing from the parent.
+  SA-8      RETURN AND SEAM CHECK         Returns = short summary + manifest, detail on disk; the parent checks the seams itself.
+  SA-9      VERIFY                        Same-model agreement is not proof; use a decorrelated checker for high stakes.
+  SA-10     DEPTH                         Helper depth is one.
+  SA-11     SINGLE WRITER AND PROMOTION   Only the parent member writes canon, walls and state.
+  SA-12     ENFORCEMENT                   Record every split (why, estimate, actual tokens/time); return walls carry `fanout`.
+Organism architecture SW-1 to SW-12:
+  SW-1      STRATA                        Diagnose by layer (session, boundary, member reference, shared reference), not by rank.
+  SW-2      FREEZE                        A fast unit sees its slow reference as frozen and versioned.
+  SW-3      AVERAGE                       Every canon edit records input count + any decorrelated input, and labels its tier.
+  SW-4      INTEGRATE                     Triage surprises at least as fast as they arrive.
+  SW-5      TICK WINDOW                   Revise slow references between the longest reader and the drift limit; count ticks in events.
+  SW-6      READABLE                      Canon must fit one context: consolidate, remove as well as add.
+  SW-7      ONE SOURCE                    Reinjected rules come from one generated source (`organism rules check`).
+  SW-8      SLOW-CHANGE GATE              Slow changes: finding -> triage -> tier -> single writer -> version + archive -> regenerate copies.
+  SW-9      BOUNDARY LAYER                Append-only channels: many writers; canon: one writer. Prune channels or they stop sensing.
+  SW-10     SENSE                         Sample each layer at twice its fastest harmful drift; every sensor has an outside liveness check.
+  SW-11     GATES, NOT TEXT               A must-hold rule needs a gate (hook, check), not only text.
+  SW-12     PROMOTE                       New persistent members by deliberate speciation + certification, not by drift.
+If a decision cannot be mapped to a rule id within about ten seconds, you have drifted: stop, reread the rule, verify with a tool, then continue.
+=== END STANDING RULES ===

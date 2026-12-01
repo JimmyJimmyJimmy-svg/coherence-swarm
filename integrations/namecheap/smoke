@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+"""smoke — prove the organism's Namecheap API access works.  integrations/namecheap/smoke
+Read-only: lists your domains (or, if NAMECHEAP_SMOKE_DOMAIN is set, reads that domain's DNS records).
+Namecheap only answers from a whitelisted IP (NAMECHEAP_CLIENT_IP). Exit 0 PASS, 1 FAIL, 3 SKIP."""
+import importlib.machinery, importlib.util, sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True  # never write __pycache__ into the kit
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_lib"))
+import integ  # noqa: E402
+
+N = "namecheap"
+if "--help" in sys.argv or "-h" in sys.argv:
+    print(__doc__); sys.exit(0)
+loader = importlib.machinery.SourceFileLoader("ncdns", str(Path(__file__).resolve().parent / "dns"))
+spec = importlib.util.spec_from_loader("ncdns", loader); dns = importlib.util.module_from_spec(spec); loader.exec_module(dns)
+integ.setup()
+integ.skip_if_missing(N, *dns.KEYS)
+try:
+    dom = integ.env("NAMECHEAP_SMOKE_DOMAIN")
+    if dom:
+        hosts, _ = dns.get_hosts(dom)
+        why = f"read {len(hosts)} DNS record(s) of the smoke domain"
+    else:
+        root = dns.call("namecheap.domains.getList", {"PageSize": "20"})
+        why = f"{len(root.findall('.//nc:Domain', dns.NS))} domain(s) listed"
+except dns.NCError as e:
+    integ.smoke_exit(N, integ.FAIL, str(e))
+integ.smoke_exit(N, integ.PASS, why)

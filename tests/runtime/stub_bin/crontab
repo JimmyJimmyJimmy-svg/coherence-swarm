@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Test stand-in for crontab(1): keeps the table in $STUB_CRONTAB_FILE, never touches the real one.
+f="${STUB_CRONTAB_FILE:?tests must never touch the real crontab: set STUB_CRONTAB_FILE}"
+case "${1:-}" in
+  -l) [[ -f "$f" ]] && cat "$f" || { echo "no crontab for test" >&2; exit 1; } ;;
+  -) cat > "$f" ;;
+  *) echo "stub crontab: unsupported ${1:-}" >&2; exit 2 ;;
+esac

@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""approve — ask a human for a yes/no over Telegram and let scripts wait on the answer.
+
+  integrations/telegram/approve request <id> "<question>" [--member <id>]   send Approve / Reject buttons
+  integrations/telegram/approve poll                                        read new answers once (no daemon)
+  integrations/telegram/approve status <id>          exit 0 APPROVED, 1 REJECTED, 2 PENDING, 4 unknown id
+  integrations/telegram/approve wait <id> [--timeout 600] [--interval 5]    poll until answered or timeout (exit 2)
+
+Only Telegram user ids listed in TELEGRAM_APPROVER_IDS (comma-separated) can answer; anyone else is ignored. Answers
+come from a button press or a typed "/approve <id>" or "/reject <id>". State lives in .organism/approvals/<id>.json.
+The bot must not also have a webhook or another program calling getUpdates (Telegram allows one reader).
+"""
+from __future__ import annotations
+import argparse, fcntl, json, re, sys, time
+from pathlib import Path
+
+sys.dont_write_bytecode = True  # never write __pycache__ into the kit
+sys.path.insert(0, str(Path(__file__).resolve().parent)); sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_lib"))
+import integ  # noqa: E402
+from telegram_api import Telegram, route  # noqa: E402
+
+ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,47}$")
+CODES = {"APPROVED": 0, "REJECTED": 1, "PENDING": 2}
+
+
+def approvers() -> set[int]:
+    out = set()
+    for x in integ.env("TELEGRAM_APPROVER_IDS").split(","):
+        x = x.strip()
+        if x.lstrip("-").isdigit():
+            out.add(int(x))
+    return out
+
+
+def adir() -> Path:
+    return integ.organism_dir("approvals")
+
+
+def load(ident: str) -> dict | None:
+    p = adir() / f"{ident}.json"
+    return json.loads(p.read_text()) if p.is_file() else None
+
+
+def save(rec: dict) -> None:
+    p = adir() / f"{rec['id']}.json"
+    tmp = p.with_suffix(".tmp"); tmp.write_text(json.dumps(rec, indent=1)); tmp.replace(p)
+
+
+def now() -> str:
+    return integ.oc.utc_now() if integ.oc else time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def cmd_request(a) -> int:
+    if not ID_RE.match(a.id):
+        print("approve: id must be lowercase letters, digits, . _ - (max 48)", file=sys.stderr); return 2
+    if not approvers():
+        print("approve: set TELEGRAM_APPROVER_IDS (who may answer) before asking", file=sys.stderr); return 2
+    old = load(a.id)
+    if old and old["status"] == "PENDING":
+        print(f"already pending: {a.id}"); return 0
+    if old:
+        print(f"approve: {a.id} was already answered ({old['status']}); use a new id", file=sys.stderr); return 2
+    chat = route(a.member)
+    if not chat:
+        print("approve: no chat id (TELEGRAM_CHAT_ID or .organism/notify.json)", file=sys.stderr); return 2
+    res = Telegram().send(chat, f"Approval needed [{a.id}]\n\n{a.question}\n\nReply with the buttons, or /approve {a.id} or /reject {a.id}.",
+                          buttons=[[{"text": "Approve", "callback_data": f"approve:{a.id}"},
+                                    {"text": "Reject", "callback_data": f"reject:{a.id}"}]])
+    if not res[-1].get("ok"):
+        print(f"approve: telegram refused: {res[-1].get('description')}", file=sys.stderr); return 1
+    save({"id": a.id, "question": a.question, "status": "PENDING", "chat_id": str(chat), "created_at": now(),
+          "message_id": (res[-1].get("result") or {}).get("message_id"), "resolved_at": None, "resolved_by": None})
+    print(f"requested: {a.id}")
+    return 0
+
+
+def resolve(tg: Telegram, ident: str, action: str, user_id: int, chat_id: str) -> str | None:
+    rec = load(ident) if ID_RE.match(ident or "") else None
+    if not rec or rec["status"] != "PENDING" or str(chat_id) != rec["chat_id"]:
+        return None
+    rec.update(status="APPROVED" if action == "approve" else "REJECTED", resolved_at=now(), resolved_by=user_id)
+    save(rec)
+    if rec.get("message_id"):
+        tg.call("editMessageReplyMarkup", {"chat_id": rec["chat_id"], "message_id": rec["message_id"],
+                                           "reply_markup": {"inline_keyboard": []}})
+    tg.send(rec["chat_id"], f"{rec['status']}: {ident}")
+    return rec["status"]
+
+
+def cmd_poll(_a=None, quiet=False) -> int:
+    tg = Telegram(); ok_users = approvers()
+    run = integ.organism_dir("run")
+    with open(run / "telegram_poll.lock", "w") as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        off_f = run / "telegram_offset.json"
+        offset = json.loads(off_f.read_text()).get("offset", 0) if off_f.is_file() else 0
+        r = tg.call("getUpdates", {"offset": offset, "timeout": 0, "allowed_updates": ["callback_query", "message"]})
+        if not r.get("ok"):
+            print(f"approve: getUpdates refused: {r.get('description')}", file=sys.stderr); return 1
+        ignored = 0
+        for u in r.get("result", []):
+            offset = max(offset, u["update_id"] + 1)
+            cq, msg = u.get("callback_query"), u.get("message")
+            if cq:
+                uid = (cq.get("from") or {}).get("id")
+                chat = ((cq.get("message") or {}).get("chat") or {}).get("id")
+                action, _, ident = (cq.get("data") or "").partition(":")
+                st = resolve(tg, ident, action, uid, chat) if uid in ok_users and action in ("approve", "reject") else None
+                tg.call("answerCallbackQuery", {"callback_query_id": cq.get("id"), "text": st or "not accepted"})
+            elif msg:
+                uid = (msg.get("from") or {}).get("id")
+                m = re.match(r"^/(approve|reject)(?:@\w+)?\s+(\S+)", msg.get("text") or "")
+                st = resolve(tg, m.group(2), m.group(1), uid, (msg.get("chat") or {}).get("id")) if m and uid in ok_users else None
+            else:
+                st = None
+            if st:
+                if not quiet:
+                    print(f"{st}: {ident if cq else m.group(2)}")
+            else:
+                ignored += 1
+        off_f.write_text(json.dumps({"offset": offset}))
+    if not quiet:
+        print(f"{ignored} update(s) ignored", file=sys.stderr)
+    return 0
+
+
+def cmd_status(a) -> int:
+    rec = load(a.id) if ID_RE.match(a.id) else None
+    if not rec:
+        print("UNKNOWN"); return 4
+    print(rec["status"]); return CODES[rec["status"]]
+
+
+def cmd_wait(a) -> int:
+    end = time.time() + a.timeout
+    while True:
+        rec = load(a.id) if ID_RE.match(a.id) else None
+        if not rec:
+            print("UNKNOWN"); return 4
+        if rec["status"] != "PENDING":
+            print(rec["status"]); return CODES[rec["status"]]
+        if time.time() >= end:
+            print("PENDING"); return 2
+        if cmd_poll(quiet=True) != 0:
+            return 1
+        rec = load(a.id)
+        if rec and rec["status"] != "PENDING":
+            continue
+        time.sleep(a.interval)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("request"); r.add_argument("id"); r.add_argument("question"); r.add_argument("--member")
+    sub.add_parser("poll")
+    s = sub.add_parser("status"); s.add_argument("id")
+    w = sub.add_parser("wait"); w.add_argument("id"); w.add_argument("--timeout", type=float, default=600)
+    w.add_argument("--interval", type=float, default=5)
+    a = ap.parse_args()
+    integ.setup()
+    if a.cmd in ("request", "poll", "wait") and not integ.env("TELEGRAM_BOT_TOKEN"):
+        print("approve: TELEGRAM_BOT_TOKEN is not set", file=sys.stderr); return 2
+    return {"request": cmd_request, "poll": cmd_poll, "status": cmd_status, "wait": cmd_wait}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""smoke — prove the organism's GitHub token works.  integrations/github/smoke
+Read-only: GET /user, then reports token kind and (classic tokens) its scopes. GITHUB_API_BASE overrides the API
+(GitHub Enterprise: https://<host>/api/v3). Exit 0 PASS, 1 FAIL, 3 SKIP."""
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True  # never write __pycache__ into the kit
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_lib"))
+import integ  # noqa: E402
+
+N = "github"
+if "--help" in sys.argv or "-h" in sys.argv:
+    print(__doc__); sys.exit(0)
+integ.setup()
+integ.skip_if_missing(N, "GITHUB_TOKEN")
+tok = integ.env("GITHUB_TOKEN")
+base = (integ.env("GITHUB_API_BASE") or "https://api.github.com").rstrip("/")
+r = integ.request("GET", base + "/user", headers={"Authorization": f"Bearer {tok}", "Accept": "application/vnd.github+json",
+                                                  "X-GitHub-Api-Version": "2022-11-28"})
+if not r.ok:
+    integ.smoke_exit(N, integ.FAIL, "GET /user " + integ.err_summary(r))
+kind = "fine-grained" if tok.startswith("github_pat_") else ("classic" if tok.startswith("ghp_") else "other")
+hdr = {k.lower(): v for k, v in r.headers.items()}
+why = f"authenticated; {kind} token"
+if kind == "classic":
+    scopes = hdr.get("x-oauth-scopes", "").strip()
+    why += f"; scopes: {scopes or 'none'}"
+    if any(s.strip() in ("repo", "admin:org", "delete_repo", "admin:repo_hook") for s in scopes.split(",")):
+        why += " (broad: prefer a fine-grained token, see SETUP.md)"
+integ.smoke_exit(N, integ.PASS, why)

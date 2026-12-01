@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Test stand-in for every agent CLI (claude, codex, gemini, agy, opencode): no network, no model.
+# Records its argv (one line per word) to $STUB_ARGV_LOG when set, then acts like a session that did its task:
+# writes ok.txt in its working directory and a REPORT wall to its parent through the organism tool.
+# STUB_SLEEP=N keeps it alive N seconds first (for live-session tests). STUB_EXIT=N sets its exit code.
+set -u
+if [[ -n "${STUB_ARGV_LOG:-}" ]]; then printf '%s\n' "${STUB_NAME:-$(basename "$0")}" "$@" > "$STUB_ARGV_LOG"; fi
+[[ -n "${STUB_SLEEP:-}" ]] && sleep "$STUB_SLEEP"
+printf '{"type":"system","stub":"%s","member":"%s","cwd":"%s"}\n' "${STUB_NAME:-$(basename "$0")}" "${ORGANISM_MEMBER:-}" "$PWD"
+echo OK > ok.txt
+if [[ -n "${ORGANISM_MEMBER:-}" ]]; then
+  parent="$(organism registry get "$ORGANISM_MEMBER" parent)"
+  [[ -z "$parent" || "$parent" == null ]] && parent=owner
+  organism wall write --from "$ORGANISM_MEMBER" --to "$parent" --type REPORT --message "stub session done" \
+    --cite "F-CT-12: ok.txt written in $PWD" --anti-binder "skip the report" \
+    --why-rejected "the parent cannot see the result otherwise" --resurrection "never" >/dev/null
+fi
+printf '{"type":"result","result":"OK"}\n'
+exit "${STUB_EXIT:-0}"

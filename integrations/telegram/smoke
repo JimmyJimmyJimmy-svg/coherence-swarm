@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""smoke — prove the organism's Telegram bot works.  integrations/telegram/smoke [--send]
+Default read-only: getMe (the token is valid). --send (WRITE): send one test message to the default chat.
+Exit 0 PASS, 1 FAIL, 3 SKIP."""
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True  # never write __pycache__ into the kit
+sys.path.insert(0, str(Path(__file__).resolve().parent)); sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_lib"))
+import integ  # noqa: E402
+from telegram_api import Telegram, route  # noqa: E402
+
+N = "telegram"
+if "--help" in sys.argv or "-h" in sys.argv:
+    print(__doc__); sys.exit(0)
+integ.setup()
+integ.skip_if_missing(N, "TELEGRAM_BOT_TOKEN")
+tg = Telegram()
+me = tg.call("getMe")
+if not me.get("ok"):
+    integ.smoke_exit(N, integ.FAIL, f"getMe refused: {me.get('description', '')}"[:160])
+why = "bot token valid" + ("; default chat set" if route(None) else "; no chat id yet (TELEGRAM_CHAT_ID)")
+if "--send" in sys.argv:
+    chat = route(None)
+    if not chat:
+        integ.smoke_exit(N, integ.FAIL, "--send needs TELEGRAM_CHAT_ID")
+    r = tg.send(chat, "organism smoke test: Telegram notifications work.")[-1]
+    if not r.get("ok"):
+        integ.smoke_exit(N, integ.FAIL, f"send refused: {r.get('description', '')}"[:160])
+    why += "; test message sent"
+integ.smoke_exit(N, integ.PASS, why)

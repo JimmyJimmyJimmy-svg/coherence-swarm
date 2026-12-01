@@ -1,0 +1,174 @@
+#!/usr/bin/env bash
+# organism water <member-id> --task "..." | --task-file F  [--pipe P] [--model M] [--resume SID]
+#                [--dry-run] [--wait] [--force] [--no-rules]
+#
+# Starts one agent session for a registered member: the one launch gate for every pipe.
+#   pipe   --pipe > $ORGANISM_PIPE_OVERRIDE (failover switch) > the member's registry `pipe` (claude | codex | gemini |
+#          antigravity | open | open:<endpoint>). A member with "pipe_locked": true keeps its pipe under an override
+#          unless ORGANISM_PIPE_FAILOVER_ACK=owner.
+#   model  --model > the member's registry `model` > the pipe CLI's default. Each adapter forwards only names in its
+#          own namespace (lib/pipes/*.sh).
+#   prompt identity + reading order + channels + canon pre-flight + standing rules + task (core/water/prompt.py).
+#   --dry-run   print the exact command (prompt included) and working directory; start nothing; load no keys.
+#   --wait      stay in the foreground until the session exits and return its exit code (default: background).
+#   --force     stop a live session of the same member first (TERM, then KILL after 10 s).
+#   --resume    continue an existing Claude Code session (claude pipe only).
+# Gates before a real start: one live session per member (exit 2), at most $ORGANISM_MAX_SESSIONS live sessions in
+# the organism (default 4; exit 4), at least $ORGANISM_MIN_FREE_MB MB of free memory (default 500; exit 3).
+# Real runs log to logs/<member>-<stamp>.jsonl, register in .organism/run/active.json and append one line to
+# logs/water_audit.jsonl (no prompt text, no key values). Only the keys the pipe needs are exported from .env.
+set -euo pipefail
+HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+# shellcheck source=../../lib/common.sh
+source "$HERE/../../lib/common.sh"
+PY="python3 -B"
+
+usage() { sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+[[ $# -eq 0 || "$1" == -h || "$1" == --help ]] && { usage; [[ $# -eq 0 ]] && exit 2; exit 0; }
+
+MEMBER="$1"; shift
+TASK=""; TASK_FILE=""; PIPE_ARG=""; MODEL_ARG=""; RESUME=""; DRY=0; WAIT=0; FORCE=0; NORULES=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --task) TASK="$2"; shift 2 ;;
+    --task-file) TASK_FILE="$2"; shift 2 ;;
+    --pipe) PIPE_ARG="$2"; shift 2 ;;
+    --model) MODEL_ARG="$2"; shift 2 ;;
+    --resume) RESUME="$2"; shift 2 ;;
+    --dry-run) DRY=1; shift ;;
+    --wait) WAIT=1; shift ;;
+    --force) FORCE=1; shift ;;
+    --no-rules) NORULES="--no-rules"; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) die "unknown argument: ${1} (see organism water --help)" 2 ;;
+  esac
+done
+[[ -n "$TASK" || -n "$TASK_FILE" ]] || die "--task or --task-file is required" 2
+
+ROOT="$(org_root)"; export ORGANISM_ROOT="$ROOT"
+REGPY="$KIT/core/registry/registry.py"
+mjson="$($PY "$REGPY" get "$MEMBER")" || exit 1
+mget() { jq -r "$1 // empty" <<<"$mjson"; }
+MDIR="$ROOT/$(mget .dir)"; MSTATUS="$(mget .status)"; MPIPE="$(mget .pipe)"; MMODEL="$(mget .model)"
+LOCKED="$(mget .pipe_locked)"
+[[ "$MSTATUS" == RETIRED ]] && die "member $MEMBER is RETIRED"
+[[ -d "$MDIR" ]] || die "member directory missing: $MDIR"
+
+# Non-secret pipe settings may live in .env; read only these names (existing environment wins).
+envsel() {  # print NAME\0VALUE\0 for each requested name present in the environment or .env (values never echoed)
+  $PY - "$ROOT/.env" "$@" <<'PY'
+import os, re, sys
+f, names = sys.argv[1], sys.argv[2:]
+envf = {}
+try:
+    for l in open(f):
+        m = re.match(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$", l.rstrip("\n"))
+        if m:
+            v = m[2].strip()
+            if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'": v = v[1:-1]
+            if v: envf[m[1]] = v    # last non-empty wins; empty = unset (same rule as lib/common.sh)
+except OSError:
+    pass
+for n in names:
+    v = os.environ.get(n) or envf.get(n)
+    if v:
+        sys.stdout.write(f"{n}\0{v}\0")
+PY
+}
+export_from_env() { local k v; while IFS= read -r -d '' k && IFS= read -r -d '' v; do export "$k=$v"; done < <(envsel "$@"); }
+export_from_env CLAUDE_USE_SUBSCRIPTION CLAUDE_BIN CODEX_BIN GEMINI_BIN AGY_BIN AGY_AUTH AGY_MODEL OPENCODE_BIN \
+  OPEN_PIPE_ENDPOINT ORGANISM_MAX_SESSIONS ORGANISM_MIN_FREE_MB
+
+PIPE="${PIPE_ARG:-${ORGANISM_PIPE_OVERRIDE:-$MPIPE}}"; PIPE="${PIPE:-claude}"
+if [[ -z "$PIPE_ARG" && -n "${ORGANISM_PIPE_OVERRIDE:-}" && "$LOCKED" == true && "$PIPE" != "$MPIPE" \
+      && "${ORGANISM_PIPE_FAILOVER_ACK:-}" != owner ]]; then
+  log "$MEMBER is pipe_locked to $MPIPE; ignoring ORGANISM_PIPE_OVERRIDE=$ORGANISM_PIPE_OVERRIDE (set ORGANISM_PIPE_FAILOVER_ACK=owner to override)"
+  PIPE="$MPIPE"
+fi
+BASE="${PIPE%%:*}"; ENDPOINT=""; [[ "$PIPE" == *:* ]] && ENDPOINT="${PIPE#*:}"
+case "$BASE" in claude|codex|gemini|antigravity|open) ;; *) die "unknown pipe '$PIPE'" 2 ;; esac
+[[ -n "$ENDPOINT" && "$BASE" != open ]] && die "only the open pipe takes an endpoint suffix (got '$PIPE')" 2
+[[ -n "$RESUME" && "$BASE" != claude ]] && die "--resume works on the claude pipe only" 2
+MODEL="${MODEL_ARG:-$MMODEL}"
+
+TMPD="$(mktemp -d)"; trap 'rm -rf "$TMPD"' EXIT
+if [[ -n "$TASK_FILE" ]]; then cp "$TASK_FILE" "$TMPD/task"; else printf '%s' "$TASK" > "$TMPD/task"; fi
+if [[ -n "$RESUME" ]]; then PROMPT="$(cat "$TMPD/task")"
+else PROMPT="$($PY "$HERE/prompt.py" "$MEMBER" "$TMPD/task" $NORULES)"; fi
+
+# shellcheck source=/dev/null
+source "$KIT/lib/pipes/$BASE.sh"
+DISPATCH_CMD=(); DISPATCH_KEYS=()
+case "$BASE" in
+  claude) build_cmd_claude "$MODEL" "$PROMPT" "$ROOT" "$RESUME" ;;
+  open)   build_cmd_open "$MODEL" "$PROMPT" "$ROOT" "$ENDPOINT" || exit 1 ;;
+  *)      "build_cmd_$BASE" "$MODEL" "$PROMPT" "$ROOT" || exit 1 ;;
+esac
+
+STAMP="$(utc_stamp)"; LOG="$ROOT/logs/$MEMBER-$STAMP.jsonl"
+if [[ "$DRY" -eq 1 ]]; then
+  echo "DRY-RUN member=$MEMBER pipe=$PIPE model=${MODEL:-<cli default>} cwd=$MDIR"
+  echo "keys exported on a real run (names only): ${DISPATCH_KEYS[*]:-none}"
+  echo "log on a real run: $LOG"
+  printf '%q ' "${DISPATCH_CMD[@]}"; echo
+  exit 0
+fi
+
+require_cmd "${DISPATCH_CMD[0]}"
+if [[ "${DISPATCH_CMD[0]}" == env ]]; then   # the real binary is the first word after env's options and VAR=value
+  skip=0
+  for w in "${DISPATCH_CMD[@]:1}"; do
+    if (( skip )); then skip=0; continue; fi
+    case "$w" in -u) skip=1 ;; -*|*=*) ;; *) require_cmd "$w"; break ;; esac
+  done
+fi
+
+mkdir -p "$ROOT/logs" "$ROOT/.organism/run"
+SESS="$KIT/core/registry/sessions.py"
+audit() {  # audit <event> [pid] [rc]
+  $PY - "$ROOT/logs/water_audit.jsonl" "$1" "$MEMBER" "$PIPE" "${MODEL:-}" "${2:-}" "${3:-}" "$LOG" <<'PY'
+import json, sys, time
+f, ev, mem, pipe, model, pid, rc, log = sys.argv[1:9]
+e = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "event": ev, "member": mem, "pipe": pipe,
+     "model": model or None, "log": log}
+if pid: e["pid"] = int(pid)
+if rc: e["rc"] = int(rc)
+open(f, "a").write(json.dumps(e) + "\n")
+PY
+}
+
+exec 9>"$ROOT/.organism/run/water.lock"; flock -x 9
+alive="$($PY "$SESS" alive "$MEMBER")"
+if [[ -n "$alive" ]]; then
+  if [[ "$FORCE" -ne 1 ]]; then
+    audit refused_alive; die "member $MEMBER already has a live session (pid $alive); use --force to replace it, or 'organism urgent send $MEMBER' to reach it" 2
+  fi
+  for p in ${alive//,/ }; do kill -TERM "$p" 2>/dev/null || true; done
+  for _ in $(seq 20); do [[ -z "$($PY "$SESS" alive "$MEMBER")" ]] && break; sleep 0.5; done
+  for p in ${alive//,/ }; do kill -KILL "$p" 2>/dev/null || true; done
+  audit forced_stop "${alive%%,*}"
+fi
+max="${ORGANISM_MAX_SESSIONS:-4}"; n="$($PY "$SESS" count)"
+if (( n >= max )); then audit refused_capacity; die "$n live sessions (max $max, ORGANISM_MAX_SESSIONS); try again later" 4; fi
+free_mb=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo 2>/dev/null || echo 999999)
+if (( free_mb < ${ORGANISM_MIN_FREE_MB:-500} )); then
+  audit refused_memory; die "only ${free_mb} MB free memory (< ORGANISM_MIN_FREE_MB=${ORGANISM_MIN_FREE_MB:-500})" 3
+fi
+
+export_from_env "${DISPATCH_KEYS[@]}"
+export ORGANISM_MEMBER="$MEMBER" WATERING_DOMAIN="$MEMBER" ORGANISM_PIPE_USED="$PIPE"
+export PATH="$KIT/bin:$PATH"
+cd "$MDIR"
+setsid nohup "${DISPATCH_CMD[@]}" >"$LOG" 2>&1 </dev/null &
+PID=$!
+$PY "$SESS" register "$MEMBER" "$PID" "$PIPE" "$LOG"
+audit launched "$PID"
+flock -u 9; exec 9>&-
+echo "WATERING $MEMBER pipe=$PIPE pid=$PID"
+echo "  log: $LOG"
+if [[ "$WAIT" -eq 1 ]]; then
+  rc=0; wait "$PID" || rc=$?
+  audit exited "$PID" "$rc"
+  echo "  exit: $rc"
+  exit "$rc"
+fi

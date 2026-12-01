@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""rls-check — find database objects anyone on the internet can reach with your project's public (anon) key.
+
+  integrations/supabase/rls-check [--project REF] [--json] [--notify] [--strict]
+
+Checks every ACTIVE_HEALTHY project (or one with --project), read-only:
+  EXPOSED  public-schema objects the anon role can SELECT that RLS does not protect: tables with RLS off,
+           materialized views, and views without security_invoker (they read as their owner) (exit 1)
+  WARN     SECURITY DEFINER functions in public that anon may EXECUTE (each needs an anon guard; --strict: exit 1)
+--notify sends a one-line alert through integrations/telegram/notify when something is EXPOSED.
+Run it daily from cron: a sensor beats an email you may never read. Exit 0 clean, 1 findings, 2 error.
+"""
+import argparse, json, subprocess, sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.dont_write_bytecode = True  # never write __pycache__ into the kit
+sys.path.insert(0, str(HERE)); sys.path.insert(0, str(HERE.parent / "_lib"))
+import integ  # noqa: E402
+from supabase_api import Supabase, project_ref  # noqa: E402
+
+# Tables without RLS, materialized views (never covered by RLS) and views that run as their owner (no
+# security_invoker, so they bypass the RLS of the tables they read), when anon can SELECT them.
+EXPOSED_SQL = ("select c.relname || case c.relkind when 'v' then ' (view)' when 'm' then ' (materialized view)' "
+               "else '' end as name from pg_class c where c.relnamespace = 'public'::regnamespace "
+               "and has_table_privilege('anon', c.oid, 'SELECT') and ("
+               "(c.relkind in ('r','p') and not c.relrowsecurity) or c.relkind = 'm' or "
+               "(c.relkind = 'v' and not coalesce(c.reloptions::text[] && "
+               "array['security_invoker=true','security_invoker=on','security_invoker=1'], false))) order by 1")
+DEFINER_SQL = ("select p.proname as name from pg_proc p where p.pronamespace = 'public'::regnamespace "
+               "and p.prosecdef and has_function_privilege('anon', p.oid, 'EXECUTE') order by 1")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--project"); ap.add_argument("--json", action="store_true")
+    ap.add_argument("--notify", action="store_true"); ap.add_argument("--strict", action="store_true")
+    a = ap.parse_args()
+    integ.setup()
+    try:
+        sb = Supabase()
+        projects = [p for p in sb.projects() if p.get("status") == "ACTIVE_HEALTHY"]
+    except (ValueError, RuntimeError) as e:
+        print(f"rls-check: {e}", file=sys.stderr); return 2
+    if a.project:
+        projects = [p for p in projects if project_ref(p) == a.project]
+    report = {"ts": integ.oc.utc_now() if integ.oc else "", "projects": len(projects), "exposed": {}, "definer_warn": {},
+              "errors": {}}
+    for p in projects:
+        label = f"{p.get('name', '?')} ({project_ref(p)})"
+        try:
+            ex = [r["name"] for r in sb.query(project_ref(p), EXPOSED_SQL)]
+            dw = [r["name"] for r in sb.query(project_ref(p), DEFINER_SQL)]
+        except RuntimeError as e:
+            report["errors"][label] = str(e)[:160]; continue
+        if ex:
+            report["exposed"][label] = ex
+        if dw:
+            report["definer_warn"][label] = dw
+    if a.json:
+        print(json.dumps(report, indent=1))
+    else:
+        print(f"checked {len(projects)} project(s)")
+        for k, v in report["exposed"].items():
+            print(f"EXPOSED {k}: {', '.join(v)}")
+        for k, v in report["definer_warn"].items():
+            print(f"WARN    {k}: security definer callable by anon: {', '.join(v)}")
+        for k, v in report["errors"].items():
+            print(f"ERROR   {k}: {v}")
+    if report["exposed"] and a.notify:
+        msg = "Supabase: tables readable by anyone (RLS off): " + "; ".join(
+            f"{k}: {', '.join(v)}" for k, v in report["exposed"].items())
+        subprocess.run([str(HERE.parent / "telegram" / "notify"), msg], capture_output=True, timeout=60)
+    if report["exposed"] or (a.strict and report["definer_warn"]):
+        return 1
+    return 2 if report["errors"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

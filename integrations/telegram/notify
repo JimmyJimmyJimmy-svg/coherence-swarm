@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""notify — send one plain-text alert to Telegram. Safe to call from any sensor or cron job.
+
+  integrations/telegram/notify [--member <id>] [--silent] "<text>"
+  echo "<text>" | integrations/telegram/notify [--member <id>]
+
+Not configured (no TELEGRAM_BOT_TOKEN or no chat) -> prints "SKIP ..." and exits 0, so callers never break.
+Exit 0 sent or skipped, 1 delivery failed, 2 usage error. Routing: see telegram_api.py (.organism/notify.json).
+"""
+import argparse, sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True  # never write __pycache__ into the kit
+sys.path.insert(0, str(Path(__file__).resolve().parent)); sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_lib"))
+import integ  # noqa: E402
+from telegram_api import Telegram, route  # noqa: E402
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--member"); ap.add_argument("--silent", action="store_true"); ap.add_argument("text", nargs="?")
+    a = ap.parse_args()
+    text = a.text if a.text is not None else ("" if sys.stdin.isatty() else sys.stdin.read())
+    if not text.strip():
+        print("notify: empty message", file=sys.stderr); return 2
+    integ.setup()
+    chat = route(a.member)
+    if not integ.env("TELEGRAM_BOT_TOKEN") or not chat:
+        print("SKIP telegram not configured (TELEGRAM_BOT_TOKEN and a chat id)"); return 0
+    res = Telegram().send(chat, text.strip(), silent=a.silent)
+    bad = [r for r in res if not r.get("ok")]
+    if bad:
+        print(f"notify: telegram refused: {bad[0].get('description', 'unknown error')}", file=sys.stderr); return 1
+    print(f"sent ({len(res)} message(s))")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

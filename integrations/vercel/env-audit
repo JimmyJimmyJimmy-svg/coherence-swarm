@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""env-audit — check a Vercel project's environment variables without reading any value.
+
+  integrations/vercel/env-audit <project> [--json]
+
+Flags:
+  PLAIN    a secret-looking name (KEY, SECRET, TOKEN, PASSWORD, PRIVATE, SERVICE_ROLE, DATABASE_URL) stored as type
+           "plain" (readable by anyone on the team); make it encrypted or sensitive
+  PUBLIC   a secret-looking name with a browser-exposed prefix (NEXT_PUBLIC_, VITE_, PUBLIC_): shipped to every visitor
+  BLOCKED  a name matching your own blocklist VERCEL_ENV_BLOCKLIST (comma-separated regexes), for keys you decided
+           must live only on your server, never on the hosting platform
+Exit 0 clean, 1 findings, 2 error.
+"""
+from __future__ import annotations
+import json, re, sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True  # never write __pycache__ into the kit
+sys.path.insert(0, str(Path(__file__).resolve().parent)); sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_lib"))
+import integ  # noqa: E402
+from vercel_api import Vercel  # noqa: E402
+
+SECRETISH = re.compile(r"(KEY|SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE|SERVICE_ROLE|DATABASE_URL|DSN)", re.I)
+PUBLIC_PREFIX = ("NEXT_PUBLIC_", "VITE_", "PUBLIC_", "REACT_APP_", "EXPO_PUBLIC_")
+PUBLIC_OK = re.compile(r"(PUBLISHABLE|ANON_KEY|SITE_KEY|MEASUREMENT_ID)", re.I)  # meant to be public
+
+
+def audit(envs: list[dict], blocklist: list[str]) -> list[dict]:
+    out = []
+    for e in envs:
+        k, t = e.get("key", ""), e.get("type", "")
+        tgt = ",".join(e.get("target") or []) if isinstance(e.get("target"), list) else str(e.get("target") or "")
+        secret = bool(SECRETISH.search(k)) and not PUBLIC_OK.search(k)
+        if secret and k.startswith(PUBLIC_PREFIX):
+            out.append({"flag": "PUBLIC", "key": k, "type": t, "target": tgt})
+        elif secret and t == "plain":
+            out.append({"flag": "PLAIN", "key": k, "type": t, "target": tgt})
+        if any(re.search(b, k) for b in blocklist):
+            out.append({"flag": "BLOCKED", "key": k, "type": t, "target": tgt})
+    return out
+
+
+def main() -> int:
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    if len(args) != 1 or "--help" in sys.argv:
+        print(__doc__); return 2
+    integ.setup()
+    bl = [b.strip() for b in integ.env("VERCEL_ENV_BLOCKLIST").split(",") if b.strip()]
+    try:
+        envs = Vercel().envs(args[0])
+    except (ValueError, RuntimeError) as e:
+        print(f"env-audit: {e}", file=sys.stderr); return 2
+    found = audit(envs, bl)
+    if "--json" in sys.argv:
+        print(json.dumps({"project": args[0], "vars": len(envs), "findings": found}, indent=1))
+    else:
+        print(f"{args[0]}: {len(envs)} variable(s), {len(found)} finding(s)")
+        for f in found:
+            print(f"{f['flag']:8} {f['key']} (type {f['type']}, target {f['target']})")
+    return 1 if found else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
