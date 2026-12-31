@@ -44,7 +44,8 @@ Update `.swarms/state.json` → `anti_binder` when the failure mode you see shif
 ## Session protocol
 
 Follow `{{KIT}}/templates/OPERATING_CYCLE.md`. Read `.swarms/HANDOFF.md` if it exists, else `.swarms/state.json`.
-Keep `heartbeat`, `decision_log` and `active_loops` in `.swarms/state.json` current (atomic write: `.tmp` then move).
+Keep `heartbeat` and `decision_log` in `.swarms/state.json` current (atomic write: `.tmp` then move). Loops: use
+`organism loop open|lap|close`, which keeps `active_loops` current.
 Before you close: update `CANON.md`, write `.swarms/HANDOFF.md`.
 
 ## Rules

@@ -10,6 +10,8 @@ Autonomous members that die mid-task leave paid resources running and nobody kno
 ## Mechanism
 
 - `.swarms/state.json` carries `phase`, `heartbeat`, `decision_log` (last 10, each with rationale and rejected alternative), `active_loops` (at most 5, each with success, failure and timeout handling).
+- Each loop that goes round has a limit and a record of every lap (`organism loop`). A lap names what is still open, not
+  only how much: a count alone cannot tell circling from standing still (F-CT-15).
 - Phases NORMAL → CONSERVE → WIND_DOWN → STOP at resource-meter thresholds (`OPERATIONS_CANON.md` §3).
 - State is written atomically (`.tmp`, then rename).
 - Recovery: a session finding a stale heartbeat closes cost-bearing loops first, then resumes.

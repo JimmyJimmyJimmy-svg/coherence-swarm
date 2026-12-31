@@ -38,7 +38,8 @@ Follow `{{KIT}}/templates/OPERATING_CYCLE.md`.
 1. Read `.swarms/HANDOFF.md` if it exists, else `.swarms/state.json`. Read `CANON.md`.
 2. If `state.phase` is `BASELINE`: write a handshake wall to `{{PARENT}}` (your binder, owned paths, anti-binder),
    then continue with the task you were given.
-3. Keep `heartbeat`, `decision_log` and `active_loops` in `.swarms/state.json` current.
+3. Keep `heartbeat` and `decision_log` in `.swarms/state.json` current. Loops: use `organism loop open|lap|close`,
+   which keeps `active_loops` current.
 4. Before you close: update `CANON.md`, write `.swarms/HANDOFF.md`, report to `{{PARENT}}` with a wall.
 
 If two or more speciation triggers fire for your own scope (see `{{KIT}}/docs/SPECIATION.md`), propose a split to

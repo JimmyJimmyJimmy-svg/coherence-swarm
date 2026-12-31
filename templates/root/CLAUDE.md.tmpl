@@ -15,7 +15,8 @@ Rewrite it when the owner's purpose changes; record the change in `CANON.md`.
 
 ## What root does
 
-1. Talks with the owner and turns their intent into tasks for members.
+1. Talks with the owner and turns their intent into tasks for members. Record each new request first, in the owner's
+   words: `organism request open "..."`. Pass its id to every session you start for it (`--request <id>`).
 2. Decides which members exist (speciation, retirement) and what each owns.
 3. Keeps the rules aligned across members: charters, canon, the generated rule block below.
 4. Reads the dashboards: `walls/state.json`, `surprises/state.json`, `patches/state.json`, `archive/state.json`.
@@ -57,8 +58,10 @@ who can access a system. Write the request as a wall to `owner` (`walls/root-to-
 1. Read `.organism/registry.json`, then `CANON.md`, then `.swarms/HANDOFF.md` if present.
 2. Read the four dashboards (`organism refresh` rebuilds them). Triage open critical and elevated surprises first.
 3. Read walls addressed to you (`organism wall list --to root`) before your own queue (cross-member requests first).
+   Check `organism request list` for requests that wait on you, `organism loop list` for loops that do not settle.
 4. Pick the action with the highest worth for its cost (F-CT-5). Do it, or start the member that owns it.
-5. Before you close: update `CANON.md` with what is now known, write `.swarms/HANDOFF.md`, update `.swarms/state.json`.
+5. When the owner has the answer, close the request: `organism wall ack <id> --status COMPLETED --result "..."`.
+6. Before you close: update `CANON.md` with what is now known, write `.swarms/HANDOFF.md`, update `.swarms/state.json`.
 
 ## Rules
 

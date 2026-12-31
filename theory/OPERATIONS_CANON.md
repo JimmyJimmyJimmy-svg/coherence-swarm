@@ -73,7 +73,8 @@ children by wall and they follow.
 ### State fields
 
 `heartbeat` (session id, pid, last pulse, pipe), `decision_log` (append-only, last 10 kept, each with rationale and
-rejected alternative), `active_loops` (at most 5, each with what to do on success, failure and timeout), `phase`.
+rejected alternative), `active_loops` (at most 5, each with what to do on success, failure and timeout; written by
+`organism loop`, which also records every lap and a limit), `phase`.
 
 ### Crash recovery
 
@@ -88,7 +89,7 @@ A wall is a JSON handoff file: `walls/<from>-to-<to>/<stamp>_<TYPE>.json`.
 
 ```json
 {"id": "...", "source": "sub-billing", "target": "steward-ops", "type": "RESULT", "status": "PENDING",
- "created_at": "2026-01-09T16:20:00Z", "subject": "one-line summary",
+ "created_at": "2026-01-09T16:20:00Z", "request": "req-2026-01-09T09-00-00Z", "in_reply_to": null, "subject": "one-line summary",
  "citations": ["F-CT-12: tests/run_all.sh 41 passed"],
  "payload": {}, "result": null,
  "anti_binder": {"statement": "the alternative not taken", "why_rejected": "why, citing ids or evidence",

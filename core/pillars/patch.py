@@ -2,7 +2,7 @@
 """organism patch — structural changes to paths the sender does not own (patches/<from>-to-<to>/<utc_stamp>_<desc>/).
 
   organism patch create --from A --to B --desc short-slug --target-base REL [--gate "cmd" ...]
-                        --anti-binder "..." --why-rejected "..." --resurrection "..."
+                        --anti-binder "..." --why-rejected "..." --resurrection "..." [--request ID|none]
       makes the bundle directory with manifest.json, new_files/ and verification_evidence/; add *.patch files
       (git format-patch / git diff output) and list them in manifest.payload.patch_files.
   organism patch list [--all]
@@ -53,7 +53,8 @@ def _outcome_wall(root: Path, man: dict, outcome: str, detail: str, where: str) 
                         ["CS-17: patch lifecycle outcome", "F-CT-12: gates run on the applied tree"],
                         {"statement": "apply the change by hand outside the bundle",
                          "why_rejected": "a bundle is reviewable, checked and reversible",
-                         "resurrection_condition": "the bundle format cannot express the change"}, status="COMPLETED")
+                         "resurrection_condition": "the bundle format cannot express the change"}, status="COMPLETED",
+                        request=man.get("request"))
     except SystemExit:
         pass
 
@@ -165,7 +166,9 @@ def main(argv: list[str]) -> int:
         ap.add_argument("--anti-binder", required=True)
         ap.add_argument("--why-rejected", required=True)
         ap.add_argument("--resurrection", required=True)
+        ap.add_argument("--request")
         a = ap.parse_args(rest)
+        request = pil.pick_request(root, a.request)
         eps = pil.endpoints(root)
         for e in (a.src, a.dst):
             if e not in eps:
@@ -177,7 +180,8 @@ def main(argv: list[str]) -> int:
         (d / "verification_evidence").mkdir()
         pil.write_json(d / "manifest.json", {
             "id": f"{a.src}-to-{a.dst}_{d.name}", "source": a.src, "target": a.dst, "status": "PENDING",
-            "created_at": oc.utc_now(), "citations": a.cite or ["CS-17: structural change across an ownership boundary"],
+            "created_at": oc.utc_now(), "request": request,
+            "citations": a.cite or ["CS-17: structural change across an ownership boundary"],
             "anti_binder": {"statement": a.anti_binder, "why_rejected": a.why_rejected,
                             "resurrection_condition": a.resurrection},
             "payload": {"target_base": a.target_base, "patch_files": [], "verification_gates": a.gate}})

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""prompt.py <member-id> <task-file> [--no-rules] — print the full dispatch prompt for a member.
+"""prompt.py <member-id> <task-file> [--no-rules] [--request ID] — print the full dispatch prompt for a member.
 
 Order: identity -> reading order (root charter -> ancestor charters -> member charter -> CANON.md -> HANDOFF.md ->
 state.json) -> channels -> canon pre-flight -> standing rules (rules/generated/standing.txt, SW-7) -> task.
@@ -13,14 +13,15 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 KIT = HERE.parents[1]
-sys.path[:0] = [str(KIT / "lib"), str(KIT / "core" / "registry")]
+sys.path[:0] = [str(KIT / "lib"), str(KIT / "core" / "registry"), str(KIT / "core" / "pillars")]
 import organism_common as oc  # noqa: E402
 import reg  # noqa: E402
+import pil  # noqa: E402
 
 TASK_INLINE_MAX = 48_000
 
 
-def build(root: Path, mid: str, task: str, rules: bool = True) -> str:
+def build(root: Path, mid: str, task: str, rules: bool = True, request: str | None = None) -> str:
     r = reg.load(root)
     m = reg.must_get(r, mid)
     name = (json.loads((root / ".organism" / "organism.json").read_text()) or {}).get("name", "")
@@ -40,6 +41,7 @@ def build(root: Path, mid: str, task: str, rules: bool = True) -> str:
         f"You are member '{mid}' ({m['kind']}, level {m['level']}) of the organism '{name}'.",
         f"Organism root: {root}   Your directory: {d}   Parent: {parent}",
         f"Binder: {m['binder']}",
+        *_request_lines(root, request),
         "",
         "READING ORDER (read these before acting; later files add to earlier ones):",
         *[f"{i}. {p}" for i, p in enumerate(reading, 1)],
@@ -49,6 +51,12 @@ def build(root: Path, mid: str, task: str, rules: bool = True) -> str:
         f"- Mark progress: organism wall ack <file> --status ACCEPTED|IN_PROGRESS|COMPLETED|FAILED --by {mid}",
         f"- Report: organism wall write --from {mid} --to {parent} --type REPORT --cite \"...\" "
         "--anti-binder \"...\" --why-rejected \"...\" --resurrection \"...\" --message \"...\"",
+        "- Answering a wall: add --reply-to <file>; the answer stays tied to it and to the owner's request behind it.",
+        *(['- The owner asks for something new: organism request open "their words". Give the id it prints to every',
+           "  session you start for it (organism water <member> --request <id>). Where it is now: organism request show <id>."]
+          if m["kind"] == "root" else []),
+        "- Work that goes round (build and check, retry until it passes): organism loop open, then organism loop lap",
+        "  after every round with what is still open. Exit 4 = the limit is reached: stop and escalate (organism loop --help).",
         f"- Unforeseen disturbance: organism surprise file --originator {mid} --direction \"...\" --anti-binder \"...\"",
         f"- URGENT signals for you arrive through the hook ({root}/walls/URGENT_{mid}.json); act on them first.",
         f"- Change files only inside what you own: {', '.join(m.get('owns', []))}. The channels above are written with",
@@ -70,13 +78,23 @@ def build(root: Path, mid: str, task: str, rules: bool = True) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _request_lines(root: Path, rid: str | None) -> list[str]:
+    p = pil.find_wall(root, rid) if rid else None
+    if not p:
+        return []
+    text = " ".join(str(((pil.read_json(p) or {}).get("payload") or {}).get("message", "")).split())
+    return [f"Request: {rid}. The owner asked: \"{text[:400]}{'…' if len(text) > 400 else ''}\"",
+            "Your walls and loops carry this id by themselves. Work that is not for it: pass --request none."]
+
+
 def main(argv: list[str]) -> int:
     if len(argv) < 2 or argv[0] in ("-h", "--help"):
         print(__doc__)
         return 0 if argv and argv[0] in ("-h", "--help") else 2
     root = oc.org_root()
     task = Path(argv[1]).read_text(encoding="utf-8")
-    sys.stdout.write(build(root, argv[0], task, "--no-rules" not in argv))
+    sys.stdout.write(build(root, argv[0], task, "--no-rules" not in argv,
+                           argv[argv.index("--request") + 1] if "--request" in argv else None))
     return 0
 
 

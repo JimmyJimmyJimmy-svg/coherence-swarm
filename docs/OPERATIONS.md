@@ -17,8 +17,8 @@ Every command here is exercised by `tests/runtime/`.
    `logs/<member>-<time>.jsonl`, and records the session in `.organism/run/active.json` and `logs/water_audit.jsonl`.
 
 `--dry-run` prints the exact command and starts nothing. `--wait` stays in the foreground and returns the session's
-exit code. `--model` picks a model (each pipe forwards only its own model names). `--resume <session-id>` continues a
-Claude Code session.
+exit code. `--request <id>` says which of the owner's requests the session works on (next section). `--model` picks a
+model (each pipe forwards only its own model names). `--resume <session-id>` continues a Claude Code session.
 
 | Pipe | CLI | Output |
 |---|---|---|
@@ -31,6 +31,59 @@ Claude Code session.
 `organism status` shows each member's live sessions and pending walls. To reach a running session, send an URGENT
 (below); to ask it to close cleanly, `organism urgent send <member> --message "..." --wind-down`.
 
+## Requests: where is it now?
+
+A request is one thing the owner asked for. Record it in the owner's words, then start work with its id:
+
+```bash
+organism request open "Launch the winter range in the UK"     # prints an id: req-2026-01-09T16-20-00Z
+organism water steward-ops --task "..." --request req-2026-01-09T16-20-00Z
+organism request list                                         # open requests and who each one waits on
+organism request show req-2026-01-09T16-20-00Z                # every wall, session and loop it caused, in time order
+organism wall ack req-2026-01-09T16-20-00Z --status COMPLETED --by root --result "Live in the UK"
+```
+
+The id travels by itself. A session started with `--request` has it as `$ORGANISM_REQUEST`, so the walls, patches,
+loops, new members and further sessions it starts carry it. `--request none` starts something that is not for that request.
+An answer (`organism wall write --reply-to <wall>`) records which wall it answers in `in_reply_to` and takes that wall's
+request, even when the session that writes it was started for another one.
+
+A request is stored as a wall from `owner` to `root`, so it has the wall lifecycle and needs no extra file. Only root
+opens them. "Waits on" is read from the walls: an open wall waits on its target, a failed or escalated one on its
+sender, and with neither it is root's turn. Walls written before this field existed are valid and belong to no request.
+
+`organism request list --json` and `show --json` give the same as data, for a dashboard.
+
+## Loops: closer, or going in circles?
+
+Work that goes round (build and check, retry until it passes) gets a limit and a record of every lap:
+
+```bash
+organism loop open checkout-form --waits-for "no faults open" --deadline 6h --limit 5 --measure "faults open" \
+    --item address-step --item voucher-step \
+    --on-success "report to steward-ops" --on-failure "wall to steward-ops: which step gives way?" --on-timeout "same"
+organism loop lap checkout-form --item voucher-step --note "address step fixed"      # after every round
+organism loop close checkout-form --outcome success     # refused while the last lap still had something open
+organism loop list                                      # every member's loops, the ones that need a decision first
+```
+
+`--left N` is how much is still open, 0 meaning done; `--item` names it (naming everything sets the count). `lap` exits
+with 4 when the limit is reached: stop and follow `on_failure`.
+
+| Verdict | Means |
+|---|---|
+| `closer` | a new lowest count within the last 2 laps (`ORGANISM_LOOP_STALL_LAPS`) |
+| `stalled` | no new lowest count in those laps |
+| `circling` | stalled, and something that had been fixed is open again |
+| `early` / `unmeasured` | too few laps to tell / nothing is being counted |
+
+A count alone cannot show circling: 2, 2, 2 looks the same whether nothing changes or two fixes keep undoing each other
+(rule F-CT-15). So `circling` is reported only when a named item comes back. Use the same names every lap.
+
+Each member records only its own loops, in `.swarms/loops.jsonl` (append-only). The tool rewrites `active_loops` in
+`.swarms/state.json` from that file, so change loops with the tool, not by editing the state. Entries written by hand
+before this tool existed are kept and listed as `unmeasured`.
+
 ## The four channels
 
 | Channel | Write | Read | Lifecycle |
@@ -39,6 +92,8 @@ Claude Code session.
 | patches | `organism patch create ...`, then add `*.patch` files and list them in the manifest | `organism patch list` | PENDING → REVIEWED → APPLIED / REJECTED, via `organism patch apply <bundle>` |
 | surprises | `organism surprise file --originator X --direction "..." --urgency routine/elevated/critical --anti-binder "..."` | `organism surprise list` | REPORTED → ACKNOWLEDGED → INTEGRATED / DEFERRED, via `organism surprise triage <file> --status S` |
 | archive | `organism archive` (hourly by cron) | `archive/<member>/`, `archive/index.jsonl` | append-only |
+
+Every wall also records `request` and `in_reply_to` (above); both may be null.
 
 Rules the tools enforce: every wall has `citations` and a full `anti_binder`; a patch is applied only after
 `git apply --check` passes, and is rolled back if a verification gate fails; a surprise filed with `--key` updates

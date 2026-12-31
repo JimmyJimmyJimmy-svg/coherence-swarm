@@ -36,6 +36,7 @@ moves you to WIND_DOWN.
 4. Set `heartbeat`: `{agent_id, pid, started_at, last_pulse, session_type}`.
 5. Read walls addressed to you: `organism wall list --to <your-id> --status PENDING`. Mark each one `ACCEPTED` when you
    start it and `COMPLETED` or `FAILED` (with a result) when done: `organism wall ack <file> --status ...`.
+   Answer with `organism wall write --reply-to <file>`, so the owner's request behind it can be followed.
 6. Read open critical and elevated surprises that affect you: `organism surprise list`.
 
 ## Self-point (before work)
@@ -56,7 +57,9 @@ next actions, (d) other work in scope. Check the top action against your anti-bi
 ## CHECKPOINT
 
 After every meaningful action: update `.swarms/state.json` (atomic: write `.tmp`, then move), refresh `heartbeat.last_pulse`,
-and keep `active_loops` true (each loop: id, what it waits for, deadline, what to do on success, failure and timeout).
+and keep the loops true with the tool, which writes `active_loops` for you: `organism loop open` (id, what it waits
+for, deadline, what to do on success, failure and timeout, and a lap limit), `organism loop lap` after every round with what
+is still open, `organism loop close`. When `lap` exits with 4 the limit is reached: stop and follow `on_failure`.
 
 ## WIND_DOWN and CLOSE
 

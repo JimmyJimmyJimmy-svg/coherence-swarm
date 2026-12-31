@@ -110,7 +110,8 @@ def _new_member(kind: str, mid: str, parent_id: str, binder: str, pipe: str, own
          "SW-12: promotion by deliberate speciation"],
         {"statement": f"keep this work inside {parent_id}",
          "why_rejected": "the parent cannot hold this scope in one context alongside its own work",
-         "resurrection_condition": "the member stays idle or its scope merges back within a few cycles"})
+         "resurrection_condition": "the member stays idle or its scope merges back within a few cycles"},
+        request=pil.pick_request(root))
     print(f"speciate: {kind} '{mid}' at {d} (level {level}, parent {parent_id}, pipe {pipe})")
     print(f"speciate: seed wall {seed.relative_to(root)}")
     print(f"next: organism water {mid} --task \"...\"   (certify: organism speciate certify request {mid} ...)")
@@ -168,7 +169,8 @@ def certify(argv: list[str]) -> int:
              "F-CT-12: elements checked on disk"],
             {"statement": "leave the member uncertified and treat it as permanent",
              "why_rejected": "uncertified members accumulate and nobody checks they still earn their cost",
-             "resurrection_condition": "certification costs more attention than the members it screens"})
+             "resurrection_condition": "certification costs more attention than the members it screens"},
+            request=pil.pick_request(root))
         print(p.relative_to(root))
         return 0
     ap = argparse.ArgumentParser(prog=f"organism speciate certify {argv[0]}")
@@ -198,7 +200,8 @@ def certify(argv: list[str]) -> int:
         {"statement": "REJECT" if grant else "CERTIFY",
          "why_rejected": a.note or ("the evidence and elements support a persistent member" if grant else
                                     "the evidence does not show state that must persist across sessions"),
-         "resurrection_condition": "the member's scope or evidence changes materially"}, status="COMPLETED")
+         "resurrection_condition": "the member's scope or evidence changes materially"}, status="COMPLETED",
+        request=req.get("request"), in_reply_to=req.get("id"))
     wall.ack(rp, "COMPLETED", by, f"{'CERTIFIED' if grant else 'REJECTED'}: {ans.relative_to(root)}")
     if grant:
         with reg.locked(root):

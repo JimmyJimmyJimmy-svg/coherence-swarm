@@ -1,8 +1,9 @@
 """sessions.py — live-session tracking in .organism/run/active.json (who is running now). Stdlib only.
 
-An entry: {"pid", "member", "pipe", "started_at", "log", "proc_start"}. proc_start is field 22 of /proc/<pid>/stat,
+An entry: {"pid", "member", "pipe", "started_at", "log", "request", "proc_start"}. request is the owner's request the
+session was started for, or null. proc_start is field 22 of /proc/<pid>/stat,
 so a recycled pid is not mistaken for the session (F-CT-12: check the process, not the record).
-CLI (used by water.sh):  sessions.py alive <member> | register <member> <pid> <pipe> <log> | prune | count
+CLI (used by water.sh):  sessions.py alive <member> | register <member> <pid> <pipe> <log> [request] | prune | count
 """
 from __future__ import annotations
 
@@ -61,8 +62,9 @@ def alive(root: Path, member: str | None = None) -> list[dict]:
     return [e for e in live if member is None or e.get("member") == member]
 
 
-def register(root: Path, member: str, pid: int, pipe: str, log: str) -> None:
+def register(root: Path, member: str, pid: int, pipe: str, log: str, request: str | None = None) -> None:
     entry = {"pid": pid, "member": member, "pipe": pipe, "started_at": oc.utc_now(), "log": log,
+             "request": request or None,
              "proc_start": proc_start(pid)}
     _rw(root, lambda d: ([e for e in d if is_alive(e)] + [entry], None))
 
@@ -77,8 +79,8 @@ def main(argv: list[str]) -> int:
         live = alive(root, argv[1] if len(argv) > 1 else None)
         print(",".join(str(e["pid"]) for e in live))
         return 0
-    if cmd == "register" and len(argv) == 5:
-        register(root, argv[1], int(argv[2]), argv[3], argv[4])
+    if cmd == "register" and len(argv) in (5, 6):
+        register(root, argv[1], int(argv[2]), *argv[3:])
         return 0
     if cmd == "prune":
         prune(root)

@@ -141,6 +141,8 @@ sending outside the machine, and bound exceptions.
 
 **Kit.** The cloned toolkit repository (`$KIT`): code, templates, rules, theory. Never written at run time.
 
+**Lap.** One round of a loop, recorded with how much is still open and, best, what is (`organism loop lap`).
+
 **Leakage.** See B_leak. Always above zero (A9); the goal is low enough, never zero.
 
 **Lens.** The scope, method and resolution of an analysis. Levels 0-4 (`COHERENCE.md` §6).
@@ -188,6 +190,9 @@ elsewhere. Same as "working rule".
 **Reference.** A written artifact sessions read and that changes slowly: charters, canon, shared rules, theory, kit.
 
 **Registry.** `.organism/registry.json`: the one list of members. Nothing else hard-codes member names.
+
+**Request.** One thing the owner asked for, recorded as a wall from `owner` to `root`. Its id follows the walls,
+patches, sessions and loops it causes (`organism request show`).
 
 **Resource meters.** Money, tokens, time and machine: what a long-running member watches to choose its phase. Not cost
 axes.

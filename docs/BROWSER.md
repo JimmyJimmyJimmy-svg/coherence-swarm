@@ -154,7 +154,8 @@ PASS that does not record exactly the 8 hard rules as "pass"/"fail", a PASS with
 blocker/major defect, a defect without a blocker/major/minor severity, a PASS over a mechanical check that still has
 FAIL findings, and a pass whose record or check report is missing or was changed after prepare. After 5 passes
 without a PASS it exits 4: the loop stops and a person decides. The limit is fixed by pass 1 (`--max` on the first
-prepare); later `--max` values cannot move it.
+prepare); later `--max` values cannot move it. To see whether the passes are getting closer, record each one as a lap,
+with the defects as items: `organism loop lap <id> --item <defect> ...` (`docs/OPERATIONS.md`, Loops).
 
 These checks stop mistakes and an author grading their own work. They cannot stop someone who deliberately rewrites
 every file in the folder; where that matters, let a different member own the review folder and run `status`.

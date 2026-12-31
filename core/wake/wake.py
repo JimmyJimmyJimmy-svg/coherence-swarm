@@ -50,15 +50,16 @@ def plan(root: Path) -> tuple[list[dict], dict]:
             continue
         if now - state["last_wake"].get(mid, 0) < 86400:
             continue
-        walls = []
+        walls, reqs = [], set()
         for ch, f, w in pil.iter_walls(root):
             if not ch.endswith(f"-to-{mid}") or not isinstance(w, dict) or w.get("status") not in ("PENDING", "RETRY"):
                 continue
             age = pil.age_hours(w.get("created_at"))
             if age is not None and c["min_age_h"] <= age <= c["max_age_h"]:
                 walls.append(str(f.relative_to(root)))
-        if walls:
-            out.append({"member": mid, "walls": walls})
+                reqs.add(w.get("request"))
+        if walls:      # one request behind them all: the session works on it. Mixed: each answer follows its own wall.
+            out.append({"member": mid, "walls": walls, "request": reqs.pop() if len(reqs) == 1 else None})
     return out[:max(budget, 0)], state
 
 
@@ -74,8 +75,10 @@ def main(argv: list[str]) -> int:
         ev = {"ts": oc.utc_now(), "member": t["member"], "walls": t["walls"], "applied": apply}
         if apply:
             task = ("You were woken because these walls addressed to you are still PENDING. Process them (oldest "
-                    "first), mark each with `organism wall ack`, then close:\n" + "\n".join(f"- {w}" for w in t["walls"]))
-            rc = subprocess.run([str(KIT / "bin" / "organism"), "water", t["member"], "--task", task],
+                    "first), mark each with `organism wall ack`, answer with `organism wall write --reply-to <file>`, "
+                    "then close:\n" + "\n".join(f"- {w}" for w in t["walls"]))
+            rc = subprocess.run([str(KIT / "bin" / "organism"), "water", t["member"], "--task", task,
+                                 "--request", t["request"] or "none"],
                                 capture_output=True, text=True)
             ev["rc"] = rc.returncode
             ev["out"] = (rc.stdout + rc.stderr).strip()[-300:]

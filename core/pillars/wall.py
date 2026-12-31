@@ -4,12 +4,17 @@
   organism wall write --from A --to B --type TYPE --cite "F-CT-12: ..." [--cite ...]
                       --anti-binder "rejected option" --why-rejected "..." --resurrection "..."
                       [--payload-json '{...}' | --payload-file F | --message "text"] [--status PENDING]
-  organism wall list [--to B] [--from A] [--status S] [--json]
-  organism wall ack <file> --status ACCEPTED|IN_PROGRESS|COMPLETED|FAILED|RETRY|ESCALATED [--by ID] [--result "..."]
+                      [--reply-to WALL] [--request ID|none]
+  organism wall list [--to B] [--from A] [--status S] [--request ID] [--json]
+  organism wall ack <wall> --status ACCEPTED|IN_PROGRESS|COMPLETED|FAILED|RETRY|ESCALATED [--by ID] [--result "..."]
   organism wall check            exit 1 listing every live wall missing anti_binder / citations (F-DRIFT-3, F-DRIFT-5)
 
 Lifecycle: PENDING -> ACCEPTED -> IN_PROGRESS -> COMPLETED | FAILED -> RETRY (max 3) -> ESCALATED. Every transition is
 appended to the wall's `history` with a timestamp. Endpoints are registry members, `owner`, or `all`.
+
+Every wall records `request` (the owner's request it belongs to, or null) and `in_reply_to` (the id of the wall it
+answers, or null). An answer takes the request of the wall it answers; any other wall takes --request, else the request
+this session was started for. WALL is a file, a wall id or a request id. Follow one: `organism request show <id>`.
 """
 from __future__ import annotations
 
@@ -24,7 +29,7 @@ from pil import oc  # noqa: E402
 
 
 def write_wall(root: Path, src: str, dst: str, typ: str, payload: dict, citations: list[str], ab: dict,
-               status: str = "PENDING") -> Path:
+               status: str = "PENDING", request: str | None = None, in_reply_to: str | None = None) -> Path:
     eps = pil.endpoints(root)
     for e in (src, dst):
         if e not in eps:
@@ -40,10 +45,29 @@ def write_wall(root: Path, src: str, dst: str, typ: str, payload: dict, citation
     stamp, now = oc.utc_stamp(), oc.utc_now()
     p = pil.unique_path(root / "walls" / f"{src}-to-{dst}", f"{stamp}_{typ}")
     w = {"id": f"{src}-to-{dst}_{p.stem}", "source": src, "target": dst, "type": typ, "status": status,
-         "created_at": now, "citations": citations, "payload": payload, "result": None, "anti_binder": ab,
+         "created_at": now, "request": request, "in_reply_to": in_reply_to,
+         "citations": citations, "payload": payload, "result": None, "anti_binder": ab,
          "history": [{"status": status, "at": now, "by": src}]}
     pil.write_json(p, w)
     return p
+
+
+def trace(root: Path, request: str | None, reply_to: str | None) -> tuple[str | None, str | None]:
+    """(request, in_reply_to) for a new wall. An answer belongs to the request of the wall it answers, not to the
+    request of the session that happens to write it."""
+    if not reply_to:
+        return pil.pick_request(root, request), None
+    p = pil.find_wall(root, reply_to)
+    w = pil.read_json(p) if p else None
+    if not isinstance(w, dict) or not w.get("id"):
+        oc.die(f"--reply-to {reply_to}: no such wall")
+    theirs = w.get("request")
+    if request:
+        mine = pil.pick_request(root, request)
+        if theirs and mine != theirs:
+            oc.die(f"that wall belongs to request {theirs}: answer it there, or leave out --reply-to")
+        return mine, w["id"]
+    return theirs, w["id"]
 
 
 def ack(path: Path, status: str, by: str | None, result: str | None) -> dict:
@@ -86,6 +110,8 @@ def main(argv: list[str]) -> int:
         ap.add_argument("--payload-file")
         ap.add_argument("--message")
         ap.add_argument("--status", default="PENDING", choices=["PENDING", "COMPLETED"])
+        ap.add_argument("--reply-to")
+        ap.add_argument("--request")
         a = ap.parse_args(rest)
         if a.payload_json:
             payload = json.loads(a.payload_json)
@@ -95,9 +121,10 @@ def main(argv: list[str]) -> int:
             payload = {}
         if a.message:
             payload["message"] = a.message
+        request, reply = trace(root, a.request, a.reply_to)
         p = write_wall(root, a.src, a.dst, a.type, payload, a.cite,
                        {"statement": a.anti_binder, "why_rejected": a.why_rejected,
-                        "resurrection_condition": a.resurrection}, a.status)
+                        "resurrection_condition": a.resurrection}, a.status, request, reply)
         print(p.relative_to(root))
         return 0
     if cmd == "list":
@@ -105,6 +132,7 @@ def main(argv: list[str]) -> int:
         ap.add_argument("--to", dest="dst")
         ap.add_argument("--from", dest="src")
         ap.add_argument("--status")
+        ap.add_argument("--request")
         ap.add_argument("--json", action="store_true")
         a = ap.parse_args(rest)
         rows = []
@@ -112,10 +140,13 @@ def main(argv: list[str]) -> int:
             src, _, dst = ch.partition("-to-")
             if (a.dst and dst != a.dst) or (a.src and src != a.src):
                 continue
+            if a.request and not (isinstance(w, dict) and w.get("request") == a.request):
+                continue
             st = (w or {}).get("status", "MALFORMED") if isinstance(w, dict) else "MALFORMED"
             if a.status and st != a.status:
                 continue
             rows.append({"file": str(f.relative_to(root)), "status": st, "type": (w or {}).get("type"),
+                         "request": (w or {}).get("request"),
                          "age_h": pil.age_hours((w or {}).get("created_at"))})
         if a.json:
             print(json.dumps(rows, indent=2))
@@ -130,9 +161,7 @@ def main(argv: list[str]) -> int:
         ap.add_argument("--by")
         ap.add_argument("--result")
         a = ap.parse_args(rest)
-        p = Path(a.file)
-        if not p.is_absolute() and not p.exists():
-            p = root / p
+        p = pil.find_wall(root, a.file) or oc.die(f"no such wall: {a.file}")
         w = ack(p, a.status, a.by, a.result)
         print(f"{p.name}: {w['status']}")
         return 0

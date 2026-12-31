@@ -93,6 +93,7 @@ organism cron install --yes    # dashboards, archive, rule check, sensors, pruni
 ```
 
 Day to day: talk to root (start Claude Code in `~/my-org`, or `organism water root --task "..."`), read
-`organism status` and `organism surprise list`, and let root and the stewards start the members.
+`organism status` and `organism surprise list`, and let root and the stewards start the members. To see how far one
+thing you asked for has got: `organism request list`, then `organism request show <id>`.
 
 Next: `docs/OPERATIONS.md` (channels, hooks, backup, failover) and `docs/SPECIATION.md`.
