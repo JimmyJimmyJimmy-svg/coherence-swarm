@@ -172,5 +172,10 @@ check_rc "nor does a timer" 5 timer start sub-billing
 CLAUDE_USE_SUBSCRIPTION=1 check "a plan still runs" member start sub-billing
 limit --month 100; check "set again, a member starts" member start sub-billing
 check "the key is private" test "$(stat -c %a .organism/spend/settings.key)" = 600
+check "a session whose spend record cannot be written does not run on" bash -c 'rm -rf .organism/run/spend; touch .organism/run/spend
+  STUB_SLEEP=30 organism water sub-billing --task t >/dev/null 2>&1; rc=$?; rm -f .organism/run/spend; [[ $rc == 6 ]]'
+pid="$(grep stopped_no_meter logs/water_audit.jsonl | tail -1 | jq -r .pid)"
+check "it is stopped" bash -c "[[ -n '$pid' && '$pid' != null ]] && ! kill -0 $pid 2>/dev/null"
+check "and nothing is left live" bash -c "organism status sub-billing | grep -q 'live=-'"
 check "and not in git" bash -c 'git check-ignore -q .organism/spend/settings.key || ! git ls-files --error-unmatch .organism/spend/settings.key'
 done_t

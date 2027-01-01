@@ -12,7 +12,8 @@ Every command here is exercised by `tests/runtime/`.
    HANDOFF.md → state.json), the channel commands, the canon pre-flight, the standing rules, then the task;
 3. refuses if the member already has a live session (exit 2; `--force` replaces it), if the organism already has
    `ORGANISM_MAX_SESSIONS` live sessions (default 4; exit 4), if free memory is below `ORGANISM_MIN_FREE_MB`
-   (default 500; exit 3), or if a spend limit leaves no room (exit 5; see Spend);
+   (default 500; exit 3), or if a spend limit leaves no room (exit 5; see Spend). A session whose spend record cannot be written is stopped
+   at once (exit 6);
 4. exports from `.env` only the keys that pipe needs, starts the CLI in the member's directory, logs to
    `logs/<member>-<time>.jsonl`, and records the session in `.organism/run/active.json` and `logs/water_audit.jsonl`.
 

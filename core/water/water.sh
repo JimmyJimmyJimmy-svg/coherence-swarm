@@ -17,7 +17,7 @@
 #               The session gets it as $ORGANISM_REQUEST, so the walls, loops and sessions it starts carry it too.
 # Gates before a real start: one live session per member (exit 2), at most $ORGANISM_MAX_SESSIONS live sessions in
 # the organism (default 4; exit 4), at least $ORGANISM_MIN_FREE_MB MB of free memory (default 500; exit 3), and room in
-# the spend limits (organism spend; exit 5).
+# the spend limits (organism spend; exit 5). A session whose spend record cannot be written is stopped at once (exit 6).
 # Real runs log to logs/<member>-<stamp>.jsonl, register in .organism/run/active.json and append one line to
 # logs/water_audit.jsonl (no prompt text, no key values). Only the keys the pipe needs are exported from .env.
 set -euo pipefail
@@ -203,7 +203,14 @@ if [[ -n "$STARTER" ]]; then setsid nohup $PY "$HERE/starter.py" serve "$STARTER
 $PY "$SESS" register "$MEMBER" "$PID" "$PIPE" "$LOG" "$REQUEST"
 audit launched "$PID"
 METER="$($PY "$SPEND" open "$MEMBER" "$PID" "$PIPE" "$DISPATCH_MODEL" "$REQUEST" "$LOG" "$HOLD" "$HOLD_FROM" "$BILLING" "${CAP:--}" "${TALK:-0}" "${CAP_OF:--}")" || METER=""
-if [[ -n "$METER" ]]; then setsid nohup $PY "$KIT/core/spend/meter.py" "$METER" >/dev/null 2>&1 </dev/null 9>&- & fi
+if [[ -z "$METER" ]]; then   # no record, no meter: nothing would count it or stop it at a limit, so it does not run
+  kill -TERM -- "-$PID" 2>/dev/null || kill -TERM "$PID" 2>/dev/null || true
+  for _ in $(seq 20); do kill -0 "$PID" 2>/dev/null || break; sleep 0.5; done
+  kill -KILL -- "-$PID" 2>/dev/null || kill -KILL "$PID" 2>/dev/null || true
+  audit stopped_no_meter "$PID"
+  die "the session's spend record could not be written (.organism/run/spend), so it was stopped: nothing would have counted it. See organism doctor" 6
+fi
+setsid nohup $PY "$KIT/core/spend/meter.py" "$METER" >/dev/null 2>&1 </dev/null 9>&- &
 flock -u 9; exec 9>&-
 echo "WATERING $MEMBER pipe=$PIPE pid=$PID"
 echo "  log: $LOG"
