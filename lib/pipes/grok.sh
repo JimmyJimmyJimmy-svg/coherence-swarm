@@ -8,7 +8,10 @@
 #   --sandbox (GROK_SANDBOX): `organism` (default) reads everywhere and writes only in the organism, the Grok home and
 #   temp; prepare_grok writes that profile. It needs bubblewrap on Linux. `off` = no sandbox, like the claude pipe; any
 #   other name is a profile you defined. Members it starts go through core/water/starter.py, outside the sandbox. The
-#   sandbox keeps a session from damaging the rest of the machine by mistake; it does not separate members.
+#   sandbox keeps a session from damaging the rest of the machine by mistake; it does not separate members. It limits
+#   writes, not reads: a session reads whatever your user can, .env and the signing keys included. A scout writes only in
+#   its own folder and walls/ (where the URGENT hook moves what it delivers), not in logs/, which holds the logs its cost
+#   is read from; with walls/ and the key it could still sign an URGENT signal.
 #   --add-dir is not passed: Grok refuses it. --no-memory keeps one member's notes out of another's sessions.
 #   Output: one JSON object per line (streaming-json); the last line has the session id, for --resume.
 build_cmd_grok() {
@@ -30,7 +33,7 @@ build_cmd_grok() {
 prepare_grok() {
   local home="$1/.organism/grok" box="$2/.grok" may
   may="$(jq -cn --arg p "$(readlink -f "${3:-$1}")" --arg r "$(readlink -f "$1")" \
-    'if $p == $r then [$p] else [$p, $r + "/walls", $r + "/logs"] end')"     # a scout; the URGENT hook needs the other two
+    'if $p == $r then [$p] else [$p, $r + "/walls"] end')"     # a scout; the URGENT hook moves signals in walls/
   check_grok "$1" || return 1
   if [[ "${GROK_AUTH:-apikey}" == apikey ]]; then   # holds sessions, perhaps a login: private, and never in git
     mkdir -p "$home" && chmod 700 "$home" && printf '*\n' > "$home/.gitignore" || return 1

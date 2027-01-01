@@ -27,6 +27,13 @@ mistakes, not intent. Every member runs as the same OS user as you, so a session
 limits are signed with, edit the ledger, or start an agent CLI outside `organism water`, where nothing counts it. Set a
 hard spending limit with each provider you use; that is the limit a session cannot change.
 
+## What the sandboxes do, and what they do not
+
+The grok pipe (with bubblewrap) and the codex pipe run a session in a sandbox that limits where it writes: the organism,
+or for a triad's scout its own folder (and, on Grok, `walls/`, where the URGENT hook moves what it delivers). They do not
+limit reads: a sandboxed session can read `.env` and the keys in `.organism/`, and a Grok scout could therefore write a
+signed URGENT signal. Sandboxes keep a session from damaging the machine by mistake; they do not separate members.
+
 ## Scope
 
 In scope: everything in this repository. Out of scope: the agent CLIs and third-party services you connect (their own

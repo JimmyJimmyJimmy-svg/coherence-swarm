@@ -70,7 +70,8 @@ no "writes no wall" env ORGANISM_MEMBER=solo-a organism wall write --from solo-a
 no "gets none" organism wall write --from root --to solo-b --type REPORT --cite F-CT-12 --anti-binder a --why-rejected b --resurrection c
 check "scouts take no steward's place" bash -c "for i in 1 2 3 4 5; do organism speciate steward more-\$i --binder x || exit 1; done"
 check_not "Codex lets a scout write in its own folder only" bash -c "organism water solo-b --task x --dry-run | grep -q -- '--add-dir $ORGANISM_ROOT '"
-check "Grok too" grep -q "read_write = \[\"$ORGANISM_ROOT/triads/solo/c\",\"$ORGANISM_ROOT/walls\",\"$ORGANISM_ROOT/logs\"\]" triads/solo/c/.grok/sandbox.toml
+check "Grok too" grep -q "read_write = \[\"$ORGANISM_ROOT/triads/solo/c\",\"$ORGANISM_ROOT/walls\"\]" triads/solo/c/.grok/sandbox.toml
+check_not "but not in logs/, where its cost is read from" grep -q "$ORGANISM_ROOT/logs" triads/solo/c/.grok/sandbox.toml
 check "and another member as before" bash -c "organism water steward-ops --pipe codex --task x --dry-run | grep -q -- '--add-dir $ORGANISM_ROOT '"
 organism triad close solo >/dev/null
 # root in a sandbox can open one: its scouts start outside

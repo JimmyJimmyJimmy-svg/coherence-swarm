@@ -67,6 +67,12 @@ organism urgent send sub-billing --message "other member's" >/dev/null
 out="$(echo '{}' | ORGANISM_MEMBER=sub-support bash "$H/urgency_hook.sh" 2>&1)"; rc=$?
 check "another member's signal ignored" test $rc = 0
 check "and left in place" test -e walls/URGENT_sub-billing.json
+organism urgent send sub-support --message "logs cannot be written" >/dev/null
+mv logs "$T_TMP/logs.kept"; : > logs     # as in a scout's sandbox: logs/ cannot be written
+out="$(echo '{}' | ORGANISM_MEMBER=sub-support bash "$H/urgency_hook.sh" 2>"$T_TMP/hook.err")"
+rm -f logs; mv "$T_TMP/logs.kept" logs
+check "delivered where logs/ cannot be written" contains "$out" "logs cannot be written"
+check "and quietly: no error for the session to read" test ! -s "$T_TMP/hook.err"
 organism urgent send all --message "everyone read this" >/dev/null
 check "broadcast delivered to sub-support" bash -c "echo '{}' | ORGANISM_MEMBER=sub-support bash $H/urgency_hook.sh | grep -q 'everyone read this'"
 check "broadcast not repeated to sub-support" bash -c "[ -z \"\$(echo '{}' | ORGANISM_MEMBER=sub-support bash $H/urgency_hook.sh)\" ]"

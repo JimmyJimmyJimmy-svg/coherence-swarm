@@ -28,7 +28,7 @@ fi
 [[ -n "$me" ]] || exit 0
 
 msg=""; where=""; ts="$(date -u +%Y-%m-%dT%H-%M-%SZ)_$$"
-mkdir -p "$root/walls/consumed/rejected" "$root/logs"
+mkdir -p "$root/walls/consumed/rejected" 2>/dev/null; mkdir -p "$root/logs" 2>/dev/null   # a scout's sandbox may not write logs/
 for f in "${files[@]}"; do
   target="$(basename "$f" .json)"; target="${target#URGENT_}"
   [[ "$target" == "$me" || "$target" == all ]] || continue
@@ -53,8 +53,8 @@ for f in "${files[@]}"; do
     mv "$f" "$root/walls/consumed/rejected/${ts}_$(basename "$f")" 2>/dev/null || true
     event=rejected_bad_signature
   fi
-  printf '{"ts":"%s","event":"%s","member":"%s","file":"%s"}\n' "$(date -u +%FT%TZ)" "$event" "$me" "$(basename "$f")" \
-    >> "$root/logs/urgent_signals.jsonl"
+  { printf '{"ts":"%s","event":"%s","member":"%s","file":"%s"}\n' "$(date -u +%FT%TZ)" "$event" "$me" "$(basename "$f")" \
+    ; } 2>/dev/null >> "$root/logs/urgent_signals.jsonl" || true
 done
 [[ -n "$msg" ]] || exit 0
 msg="=== URGENT for $me (signature valid) ===
