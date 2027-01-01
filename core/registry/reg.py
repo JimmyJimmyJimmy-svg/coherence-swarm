@@ -19,6 +19,7 @@ PIPES = ("claude", "codex", "gemini", "antigravity", "open")
 STATUSES = ("ACTIVE", "DORMANT", "RETIRED")
 DEFAULT_MAX_DEPTH = 3
 DEFAULT_MAX_CHILDREN = 5
+DEFAULT_MAX_STEWARDS = 6  # the sixth place under root is for a steward only
 
 
 def pipe_ok(p: str) -> bool:
@@ -166,14 +167,20 @@ def owns_conflicts(reg: dict, new_owns: list[str], parent_id: str, exclude: str 
 
 
 # ---------------------------------------------------------------- validation
-def bounds() -> tuple[int, int, str]:
+def default_children(kind: str) -> int:
+    """How many active children a parent may have once a member of this kind is added to it."""
+    return DEFAULT_MAX_STEWARDS if kind == "steward" else DEFAULT_MAX_CHILDREN
+
+
+def bounds(kind: str = "subroot") -> tuple[int, int, str]:
+    """(max depth, max children, reason) for a new member of this kind. ORGANISM_MAX_CHILDREN sets both limits."""
     def _int(name: str, default: int) -> int:
         raw = os.environ.get(name, str(default)).strip()
         if not raw.isdigit():
             oc.die(f"{name} must be a whole number, got '{raw}'")
         return int(raw)
     d = _int("ORGANISM_MAX_DEPTH", DEFAULT_MAX_DEPTH)
-    c = _int("ORGANISM_MAX_CHILDREN", DEFAULT_MAX_CHILDREN)
+    c = _int("ORGANISM_MAX_CHILDREN", default_children(kind))
     return d, c, os.environ.get("ORGANISM_BOUNDS_REASON", "").strip()
 
 
@@ -191,7 +198,8 @@ def validate(reg: dict, root: Path | None = None) -> list[str]:
     roots = [m for m in ms if m.get("kind") == "root"]
     if len(roots) != 1 or roots[0].get("id") != "root":
         probs.append("exactly one member with kind root and id 'root' is required")
-    max_d, max_c, _ = bounds()
+    max_d, max_sub, _ = bounds()
+    max_stew = bounds("steward")[1]
     for m in ms:
         mid = m.get("id", "?")
         for k in ("id", "kind", "dir", "level", "pipe", "binder", "owns", "status"):
@@ -214,8 +222,10 @@ def validate(reg: dict, root: Path | None = None) -> list[str]:
             lvl_ok = m.get("level", 0) <= max_d or m.get("bounds_override")
             if not lvl_ok:
                 probs.append(f"{mid}: level {m.get('level')} exceeds max depth {max_d}")
-        n = len(children(reg, mid))
-        if n > max_c and not any(c.get("bounds_override") for c in children(reg, mid)):
+        kids = children(reg, mid)
+        n = len(kids)
+        max_c = max_stew if m.get("kind") == "root" and any(c.get("kind") == "steward" for c in kids) else max_sub
+        if n > max_c and not any(c.get("bounds_override") for c in kids):
             probs.append(f"{mid}: {n} children exceeds max {max_c}")
         if root is not None and not (root / m.get("dir", ".")).is_dir():
             probs.append(f"{mid}: directory {m.get('dir')} is missing")

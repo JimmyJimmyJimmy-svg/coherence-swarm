@@ -14,9 +14,10 @@ Every new member gets: CLAUDE.md (+ AGENTS.md -> CLAUDE.md), CANON.md, .swarms/s
 .claude/settings.json (hooks), a seed wall walls/<parent>-to-<id>/<stamp>_SEED.json, the reply channel
 walls/<id>-to-<parent>/, and a registry entry. Default owns: the member's own directory (<dir>/**).
 
-Bounds (refused unless overridden): level <= 3, at most 5 active children per parent, owns globs inside the parent's
-owns and disjoint from every non-ancestor member, id is a kebab slug (2-24 chars, not reserved, unique). Override
-with ORGANISM_MAX_DEPTH / ORGANISM_MAX_CHILDREN plus ORGANISM_BOUNDS_REASON="..." (recorded in the entry).
+Bounds (refused unless overridden): level <= 3, at most 5 active children per parent (root takes a sixth if it is a
+steward), owns globs inside the parent's owns and disjoint from every non-ancestor member, id is a kebab slug (2-24
+chars, not reserved, unique). Override with ORGANISM_MAX_DEPTH / ORGANISM_MAX_CHILDREN plus
+ORGANISM_BOUNDS_REASON="..." (recorded in the entry).
 
 Certification (SW-12): `request` writes a wall from the member's parent to the certifier (member `steward-canon` if
 it exists, else `root`), checked against the pattern index; `grant` / `reject` writes the answer wall and, on grant,
@@ -53,8 +54,9 @@ def _new_member(kind: str, mid: str, parent_id: str, binder: str, pipe: str, own
         oc.die("--binder must be one sentence (1-300 chars)")
     if not reg.pipe_ok(pipe):
         oc.die(f"unknown pipe '{pipe}' (one of {', '.join(reg.PIPES)}, or open:<endpoint>)")
-    max_d, max_c, reason = reg.bounds()
-    overridden = (max_d, max_c) != (reg.DEFAULT_MAX_DEPTH, reg.DEFAULT_MAX_CHILDREN)
+    max_d, max_c, reason = reg.bounds(kind)
+    default_c = reg.default_children(kind)
+    overridden = (max_d, max_c) != (reg.DEFAULT_MAX_DEPTH, default_c)
     if overridden and not reason:
         oc.die("ORGANISM_MAX_DEPTH / ORGANISM_MAX_CHILDREN override needs ORGANISM_BOUNDS_REASON=\"why\"")
     with reg.locked(root):
@@ -69,7 +71,7 @@ def _new_member(kind: str, mid: str, parent_id: str, binder: str, pipe: str, own
             oc.die(f"depth bound: {mid} would be at level {level}, max {max_d} (speciation bounds)")
         n = len(reg.children(r, parent_id))
         if n >= max_c:
-            oc.die(f"children bound: {parent_id} already has {n} active children, max {max_c}")
+            oc.die(f"children bound: {parent_id} already has {n} active children, max {max_c} for a {kind}")
         pdir = parent["dir"].rstrip("/")
         d = f"stewards/{mid[len('steward-'):]}" if kind == "steward" else \
             (f"{pdir}/sub-roots/{mid}" if pdir != "." else f"sub-roots/{mid}")
@@ -82,7 +84,7 @@ def _new_member(kind: str, mid: str, parent_id: str, binder: str, pipe: str, own
         now = oc.utc_now()
         m = {"id": mid, "kind": kind, "dir": d, "parent": parent_id, "level": level, "pipe": pipe,
              "binder": binder, "owns": owns, "created_at": now, "status": "ACTIVE", "certification": None}
-        if overridden and (level > reg.DEFAULT_MAX_DEPTH or n + 1 > reg.DEFAULT_MAX_CHILDREN):
+        if overridden and (level > reg.DEFAULT_MAX_DEPTH or n + 1 > default_c):
             m["bounds_override"] = {"max_depth": max_d, "max_children": max_c, "reason": reason, "at": now}
         if kind == "steward":
             m["cluster"] = []

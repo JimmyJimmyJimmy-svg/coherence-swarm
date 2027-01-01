@@ -58,9 +58,13 @@ and one entry in `.organism/registry.json`.
 | Bound | Default | Refusal example |
 |---|---|---|
 | depth | level ≤ 3 | a sub-root under a level-3 sub-root |
-| children | ≤ 5 active children per parent | a 6th sub-root under one steward |
+| stewards | ≤ 6 active children under root when one is a steward | a 7th steward; a 6th child of root that is a sub-root |
+| children | ≤ 5 active children per other parent | a 6th sub-root under one steward |
 | ownership | each glob inside the parent's owns; disjoint from every member that is not an ancestor | `--owns 'stewards/ops/sub-roots/sub-billing/**'` for a sibling |
 | id | lowercase kebab-case, 2–24 characters, not reserved, unique | `Bad_Name`, `walls` |
+
+Six stewards is a ceiling, not a target. Grow one steward for each domain whose work mostly stays inside it: one
+organism is right with two, another with five. If two stewards keep handing each other work, they are one domain.
 
 The numbers are conventions, not laws. To exceed one, give a reason; it is recorded in the member's registry entry:
 

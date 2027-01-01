@@ -11,7 +11,7 @@ Members created ad hoc overlap, sprawl, or carry no inherited canon.
 
 - Seed only on measured triggers, planned growth or promotion (`SPECIATION_TRIGGERS.md`).
 - Request certification; create with `organism speciate`; seed wall, handshake, ACK (`SEEDING_PROTOCOL.md` §2).
-- Bounds: depth ≤ 3, ≤ 5 children per parent (CONVENTION), disjoint `owns`, reserved names refused.
+- Bounds: depth ≤ 3, ≤ 5 children per parent, ≤ 6 stewards under root (CONVENTION), disjoint `owns`, reserved names refused.
 
 ## Why
 

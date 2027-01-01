@@ -146,8 +146,8 @@ put in hibernation (no dispatches), not pruned. Never prune on intuition alone: 
 
 1. **Max depth 3** (levels 0-3). Deeper requires the human's written approval and a recorded reason
    (`ORGANISM_MAX_DEPTH`). CONVENTION.
-2. **At most 5 children per parent.** To seed a sixth, decompose first (`ORGANISM_MAX_CHILDREN` with a recorded
-   reason). CONVENTION.
+2. **At most 5 children per parent; root may hold 6 when the sixth is a steward.** To seed one more, decompose first
+   (`ORGANISM_MAX_CHILDREN` with a recorded reason). CONVENTION.
 3. **No overlapping ownership.** Two members whose `owns` globs overlap is an error: both pause, the parent arbitrates.
 4. **No writing a parent's state or charter.** Ask through a wall.
 5. **Channels follow the tree.** Parent and child, siblings on need, everything else through parents. No channel that

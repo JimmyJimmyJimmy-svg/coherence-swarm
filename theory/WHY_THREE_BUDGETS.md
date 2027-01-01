@@ -61,14 +61,15 @@ it manages adds loops it must keep consistent (B_cx). B1 says cost grows without
 member that never splits eventually has Sel < 0. A10 says survivors adapt, so the same bound applies at every level,
 not only at the root. Tier: the argument is ASSUMPTION-based; the rule "split under measured load" is PROVISIONAL.
 
-### 2.2 Why depth at most 3 and at most 5 children
+### 2.2 Why depth at most 3, at most 5 children and at most 6 stewards
 
 **CONVENTION.** The authors started from these numbers and found them workable; no derivation supports them. The
 source text offered one, borrowed from a physics argument that is not part of this release, and it does not carry
 over. What the theory does support is the direction: each extra level adds a relay hop (B_th grows with depth), more
 state to keep in step (B_cx grows faster), and more chances for meaning to be lost on the way (B_leak compounds per
-hop, by B2). Each extra child adds coordination pairs: 5 children have 10 pairs, 6 have 15. So bounds exist; where they
-sit is yours to measure. Refit from parent read-back load (SW-6, SA-6), and record the change.
+hop, by B2). Each extra child adds coordination pairs: 5 children have 10 pairs, 6 have 15. Root may take a
+sixth steward, and pays for those five extra pairs, so that two unlike domains need not share one steward. So bounds
+exist; where they sit is yours to measure. Refit from parent read-back load (SW-6, SA-6), and record the change.
 
 ### 2.3 Why trigger T3 fires at three sub-domains, not five
 

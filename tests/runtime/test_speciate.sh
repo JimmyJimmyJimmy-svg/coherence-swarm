@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# speciation: steward + 2 sub-roots; bounds (6th child, depth 4, overlapping owns, bad slug); override; certify.
+# speciation: steward + 2 sub-roots; bounds (6th child, 7th steward, depth 4, overlapping owns, bad slug); override; certify.
 source "$(dirname "$0")/lib.sh"
 new_org beta
 check "grow steward-ops + 2 sub-roots" grow_ops
@@ -24,6 +24,23 @@ check_rc "owns outside the parent refused" 1 organism speciate subroot sub-y --p
 # children bound: 3 more ok (5 total), 6th refused
 for n in sub-c sub-d sub-e; do check "child $n accepted" organism speciate subroot $n --parent steward-ops --binder "Child $n."; done
 check_rc "6th child refused" 1 organism speciate subroot sub-f --parent steward-ops --binder "Child f."
+# steward bound: root holds 6 when the sixth is a steward (steward-ops is the first)
+for n in sales care money build; do check "steward $n accepted" organism speciate steward $n --binder "Steward $n."; done
+check_rc "6th child of root refused when it is a sub-root" 1 organism speciate subroot sub-top --parent root --binder "Top."
+check_rc "ORGANISM_MAX_CHILDREN=5 still holds stewards to five" 1 env ORGANISM_MAX_CHILDREN=5 \
+  ORGANISM_BOUNDS_REASON="five is enough here" organism speciate steward parcels --binder "Parcels."
+check "6th steward accepted" organism speciate steward parcels --binder "Steward parcels."
+check "no override recorded for the 6th steward" bash -c '! organism registry get steward-parcels bounds_override | grep -q max_children'
+check "registry valid with 6 stewards" organism registry validate
+check_rc "7th steward refused" 1 organism speciate steward extra --binder "One too many."
+check_rc "7th steward without a reason refused" 1 env ORGANISM_MAX_CHILDREN=7 organism speciate steward extra --binder "x"
+check "7th steward accepted with a reason" env ORGANISM_MAX_CHILDREN=7 ORGANISM_BOUNDS_REASON="seven real domains" \
+  organism speciate steward extra --binder "Allowed by override."
+check "its override is recorded" bash -c 'organism registry get steward-extra bounds_override | grep -q "seven real domains"'
+check "registry valid with the recorded 7th" organism registry validate
+check "a registry with 6 sub-roots under one steward is invalid" bash -c 'cp .organism/registry.json r.bak
+  jq "(.members[] | select(.id == \"sub-billing\")) as \$b | .members += [\$b | .id = \"sub-f\" | .owns = [\"stewards/ops/sub-roots/sub-f/**\"]]" r.bak > .organism/registry.json
+  out="$(organism registry validate 2>&1)"; mv r.bak .organism/registry.json; grep -q "steward-ops: 6 children exceeds max 5" <<<"$out"'
 # depth bound: level 3 ok, level 4 refused
 check "level 3 accepted" organism speciate subroot sub-deep --parent sub-billing --binder "Deep one."
 check_rc "level 4 refused" 1 organism speciate subroot sub-deeper --parent sub-deep --binder "Too deep."

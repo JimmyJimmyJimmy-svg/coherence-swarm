@@ -71,8 +71,8 @@ Three honest limits apply to everything here:
   case. A rule that held there may not hold for you.
 - Only two of the three costs come from standard maths. The third (leakage across the boundary) and the claim that
   there are exactly three are assumptions (`WHY_THREE_BUDGETS.md`). The split is useful as bookkeeping even if wrong.
-- The numeric bounds (depth 3, five children per parent, trigger thresholds, split floors) are conventions. Change them
-  when your measurements say so, and record why.
+- The numeric bounds (depth 3, six stewards under root and five children per other parent, trigger
+  thresholds, split floors) are conventions. Change them when your measurements say so, and record why.
 
 ## What was left out
 

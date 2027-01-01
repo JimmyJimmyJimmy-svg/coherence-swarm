@@ -30,8 +30,9 @@ The one list is `.organism/registry.json` (`organism status` prints it). Every m
 parent, a pipe (which agent CLI runs it), a binder and a set of owned paths. A member writes only inside what it owns.
 
 Grow the organism with `organism speciate steward|subroot` (see `{{KIT}}/docs/SPECIATION.md`). Bounds, checked by
-the tool: depth at most 3, at most 5 children per parent, owned paths disjoint. Grow only when one member can no
-longer hold its work (F-CT-5, F-CT-10); a new member costs coordination every day it lives.
+the tool: depth at most 3, at most 6 stewards under you, at most 5 children under any other member, owned paths
+disjoint. Six is a ceiling: one steward per domain that holds together, however few that is. Grow only when one member
+can no longer hold its work (F-CT-5, F-CT-10); a new member costs coordination every day it lives.
 
 ## Channels (the four pillars)
 
