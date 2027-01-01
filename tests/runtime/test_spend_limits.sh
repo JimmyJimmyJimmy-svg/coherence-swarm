@@ -95,6 +95,16 @@ spent sub-billing 1; more sub-support 96.5; check "what is left" test "$(budget)
 limit --session none --month none; spent sub-billing 1; check "no limit, no cap" test -z "$(budget)"
 limit --month 100; check "nor has a plan" test -z "$(CLAUDE_USE_SUBSCRIPTION=1 budget)"
 
+# Claude Code's own login may be billed by use: it counts as billed unless the owner says it is a plan
+( unset ANTHROPIC_API_KEY
+  check "its own login is held to the limit" contains "$(organism water sub-billing --task t --dry-run)" "held back (key)"
+  check "and gets the cap" test -n "$(budget)"
+  check "unless it is a plan" contains "$(CLAUDE_USE_SUBSCRIPTION=1 organism water sub-billing --task t --dry-run)" "held back (plan)"
+  echo CLAUDE_USE_SUBSCRIPTION=1 >> .env
+  check "which .env can say" contains "$(organism water sub-billing --task t --dry-run)" "held back (plan)"
+  sed -i '/^CLAUDE_USE_SUBSCRIPTION=/d' .env
+  check "a log that said plan before proves nothing now" bash -c 'jq -cn "{ts: \"$(date -u +%FT%TZ)\", member: \"sub-billing\", pipe: \"claude\", source: \"plan\", billing: \"plan\", cost: 0, tokens: {in: 1, cached: 0, written: 0, out: 1}, log: \"logs/p.jsonl\"}" >> .organism/spend/ledger.jsonl; organism water sub-billing --task t --dry-run | grep -q "held back (key)"' )
+
 # a limit cannot hold what nobody can count: a pipe that does not say its cost needs a price while any limit is set
 spent sub-billing 1 codex; sed -i 's/"reported"/"unknown"/; s/"cost":1/"cost":null,"models":{"codex":{"in":10,"cached":0,"written":0,"out":10}}/' $LEDGER
 check_rc "a timer on a pipe without a price waits" 5 timer start sub-billing --pipe codex

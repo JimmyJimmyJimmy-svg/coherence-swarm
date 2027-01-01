@@ -78,10 +78,10 @@ check "but has no hook to be asked through" test ! -e $U
 fresh; limit --month 13; bg root; cat "$L/claude_cut.jsonl" >> "$LOG"
 check "root, started by you, goes over" until_true rec '.spent > 5'; sleep 1.6
 check "and is not stopped" rec '.stopping_for == null and .talk'; end
-fresh; limit --month 20; unset ANTHROPIC_API_KEY; bg sub-billing; cat "$L/claude_plan.jsonl" | grep -v '"result"' >> "$LOG"
+fresh; limit --month 20; unset ANTHROPIC_API_KEY; export CLAUDE_USE_SUBSCRIPTION=1; bg sub-billing; cat "$L/claude_plan.jsonl" | grep -v '"result"' >> "$LOG"
 check "work on a plan costs nothing" until_true rec '.counted_by == "plan" and .spent == 0'
 limit --month 0; sleep 1.6; check "and is not stopped, not even at 0" test -e "$REC"; end
-export ANTHROPIC_API_KEY=test-only; limit --month 100 --member steward-ops 5
+export ANTHROPIC_API_KEY=test-only; unset CLAUDE_USE_SUBSCRIPTION; limit --month 100 --member steward-ops 5
 bg steward-growth; cat "$L/claude_cut.jsonl" >> "$LOG"; G="$REC" GP="$PID"
 more() { line claude 4.9 '{"in":1,"cached":0,"written":0,"out":1}' | jq -c '.member = "sub-support"' >> $LEDGER; }; more
 check "a member's limit: the others go on" until_true bash -c "jq -e '.spent > 5' $G"; sleep 1.6

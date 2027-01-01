@@ -107,7 +107,7 @@ program says about cost differs, so each line names its `source`:
 
 | Pipe | What it reports | So the cost is |
 |---|---|---|
-| `claude` | tokens and cost, and whether it ran on your plan | `reported`; on a plan `plan`: kept, not added up |
+| `claude` | tokens and cost, and whether it ran on your plan | `reported`; on a plan `plan`: kept, not added up. Before it runs, a session counts as billed by use unless `CLAUDE_USE_SUBSCRIPTION=1` |
 | `grok` | tokens, and the cost when xAI sent all of it | `reported`; with `GROK_AUTH=account` `plan` |
 | `codex`, `gemini` | tokens | `estimated` from your price, else `unknown`; codex signed in with ChatGPT: `plan` |
 | `open` | tokens; cost 0 when it has no price | `local` on your own machine or network, else like codex |

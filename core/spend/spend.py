@@ -262,16 +262,13 @@ def settle(root: Path, past: bool = False) -> list[dict]:
 
 def billing(root: Path, pipe: str, url: str = "", model: str = "") -> str:
     """key = billed by use, plan = part of a subscription, local = a model on your own machine or network.
-    Claude Code's own login can be either; it is taken for a plan until a log says it was billed (then: login)."""
+    Claude Code's own login can be either, and nothing tells before a session has run: it is billed unless the owner
+    says it is a plan (CLAUDE_USE_SUBSCRIPTION=1). A session's log that says otherwise wins when it ends."""
     base, e = pipe.split(":")[0], os.environ
     env = {**_env_file(root), **{k: v for k, v in e.items() if v}}
     if base == "claude":
-        if env.get("CLAUDE_USE_SUBSCRIPTION") != "1" and env.get("ANTHROPIC_API_KEY") or any(
-                e.get(k) for k in ("ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX")):
-            return "key"
-        last = next((x for x in reversed(ledger(root)) if x["pipe"] == pipe and x["source"] != "none"
-                     and x.get("billing") in ("plan", "login")), None)
-        return "plan" if last is None or last["source"] == "plan" else "login"
+        cloud = any(e.get(k) for k in ("ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"))
+        return "plan" if env.get("CLAUDE_USE_SUBSCRIPTION") == "1" and not cloud else "key"
     if base == "codex":
         a = pil.read_json(Path(e.get("CODEX_HOME") or Path.home() / ".codex") / "auth.json") or {}
         mode = a.get("auth_mode") or ("apikey" if a.get("OPENAI_API_KEY") or not a else "chatgpt")
