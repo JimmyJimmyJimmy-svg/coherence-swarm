@@ -26,17 +26,19 @@ build_cmd_grok() {
   [[ -n "$resume" ]] && DISPATCH_CMD+=(-r "$resume")
   DISPATCH_CMD+=(-p "$prompt")
 }
-# prepare_grok <organism_root> <member_dir>: before a real start; prints the reason if the pipe cannot start.
+# prepare_grok <organism_root> <member_dir> [where it may write; default the organism]: before a real start; prints the reason if the pipe cannot start.
 prepare_grok() {
-  local home="$1/.organism/grok" box="$2/.grok"
+  local home="$1/.organism/grok" box="$2/.grok" may
+  may="$(jq -cn --arg p "$(readlink -f "${3:-$1}")" --arg r "$(readlink -f "$1")" \
+    'if $p == $r then [$p] else [$p, $r + "/walls", $r + "/logs"] end')"     # a scout; the URGENT hook needs the other two
   check_grok "$1" || return 1
   if [[ "${GROK_AUTH:-apikey}" == apikey ]]; then   # holds sessions, perhaps a login: private, and never in git
     mkdir -p "$home" && chmod 700 "$home" && printf '*\n' > "$home/.gitignore" || return 1
   fi
   [[ "${GROK_SANDBOX:-organism}" == organism ]] || return 0
   mkdir -p "$box" && printf '*\n' > "$box/.gitignore" && printf \
-    '# Written by organism water before every start; changes are lost.\n[profiles.organism]\nextends = "workspace"\nread_write = [%s]\n' \
-    "$(jq -Rn --arg p "$(readlink -f "$1")" '$p')" | atomic_write "$box/sandbox.toml"
+    '# Written by organism water before every start; changes are lost.\n[profiles.organism]\nextends = "workspace"\nread_write = %s\n' \
+    "$may" | atomic_write "$box/sandbox.toml"
 }
 # check_grok <organism_root>: what would keep a real start from working (also for organism doctor; changes nothing).
 check_grok() {

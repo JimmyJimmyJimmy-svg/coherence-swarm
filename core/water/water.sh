@@ -59,6 +59,10 @@ mjson="$($PY "$REGPY" get "$MEMBER")" || exit 1
 mget() { jq -r "$1 // empty" <<<"$mjson"; }
 MDIR="$ROOT/$(mget .dir)"; MSTATUS="$(mget .status)"; MPIPE="$(mget .pipe)"; MMODEL="$(mget .model)"
 LOCKED="$(mget .pipe_locked)"
+MKIND="$(mget .kind)"
+if [[ "$DRY" -eq 0 && -n "${ORGANISM_MEMBER:-}" && "$($PY "$REGPY" get "$ORGANISM_MEMBER" kind 2>/dev/null)" == scout ]]; then
+  die "a scout starts nobody: it looks into one question and ends"
+fi
 [[ "$MSTATUS" == RETIRED ]] && die "member $MEMBER is RETIRED"
 [[ -d "$MDIR" ]] || die "member directory missing: $MDIR"
 
@@ -108,10 +112,12 @@ else PROMPT="$($PY "$HERE/prompt.py" "$MEMBER" "$TMPD/task" $NORULES ${REQUEST:+
 
 # shellcheck source=/dev/null
 source "$KIT/lib/pipes/$BASE.sh"
+WRITES="$ROOT"; [[ "$MKIND" == scout ]] && WRITES="$MDIR"     # where the pipes that have a sandbox let it write
 DISPATCH_CMD=(); DISPATCH_KEYS=(); DISPATCH_SANDBOXED=0; DISPATCH_MODEL=""; DISPATCH_URL=""   # set by the pipe
 case "$BASE" in
   claude|grok) "build_cmd_$BASE" "$MODEL" "$PROMPT" "$ROOT" "$RESUME" || exit 1 ;;
   open)        build_cmd_open "$MODEL" "$PROMPT" "$ROOT" "$ENDPOINT" || exit 1 ;;
+  codex)       build_cmd_codex "$MODEL" "$PROMPT" "$WRITES" || exit 1 ;;
   *)           "build_cmd_$BASE" "$MODEL" "$PROMPT" "$ROOT" || exit 1 ;;
 esac
 
@@ -144,7 +150,7 @@ if [[ "${DISPATCH_CMD[0]}" == env ]]; then   # the real binary is the first word
   done
 fi
 
-if declare -F "prepare_$BASE" >/dev/null; then why="$("prepare_$BASE" "$ROOT" "$MDIR")" || die "the $BASE pipe cannot start: $why"; fi
+if declare -F "prepare_$BASE" >/dev/null; then why="$("prepare_$BASE" "$ROOT" "$MDIR" "$WRITES")" || die "the $BASE pipe cannot start: $why"; fi
 
 mkdir -p "$ROOT/logs" "$ROOT/.organism/run"
 SESS="$KIT/core/registry/sessions.py"

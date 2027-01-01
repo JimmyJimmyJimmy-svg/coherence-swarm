@@ -2,7 +2,8 @@
 """organism spend — what sessions cost, and the limits every start is held to (US dollars, UTC months).
 
   organism spend show [--json]                this month: used, held for running sessions, by member, what is not known
-  organism spend limit [--month N] [--day N] [--session N] [--member ID N]      N in dollars, or none to remove it
+  organism spend limit [--month N] [--day N] [--session N] [--triad N] [--member ID N]
+                                              N in dollars, or none to remove it
   organism spend price <model|pipe> --in N --out N [--cached N] [--written N]   dollars per million tokens, or --remove
   organism spend settle [--past]              close sessions whose end nobody recorded; --past: also read the logs of
                                               sessions from before spend was tracked
@@ -18,6 +19,7 @@ Limits (.organism/spend/settings.json). Only the owner sets them: the command re
              root starts, and only when the owner starts it.
   day, member (with everything under it)   nothing that is billed starts once it is used up.
   session    Claude Code gets it as its own cap; the others are stopped by the meter.
+  triad      for each triad that was opened without a --budget of its own (organism triad).
   Sessions that are running when a limit is used up are asked to save and hand over, and stopped three minutes later
   (core/spend/meter.py). Work on a plan or on your own model goes on, and so does root when you started it.
   No monthly limit: what the owner starts runs, and so does what that starts. Timers and wake-ups wait.
@@ -327,6 +329,16 @@ class Book:
         return {m["id"] for m in reg.members(self.registry)
                 if m["id"] == mid or mid in (a["id"] for a in reg.ancestors(self.registry, m["id"]))}
 
+    def scouts(self, triad: str) -> set[str]:
+        return {m["id"] for m in reg.members(self.registry) if m.get("triad") == triad}
+
+    def triads(self) -> dict[str, float]:
+        """The budget of every triad that is not closed: its own, or the limit that holds for each."""
+        lim = self.set["limits"]
+        own, each = lim.get("triads") or {}, lim.get("triad")
+        now = {m["triad"] for m in reg.members(self.registry) if m.get("triad") and m.get("status") != "RETIRED"}
+        return {t: n for t in now if (n := own.get(t, each)) is not None}
+
     def used(self, since: str = "", who: set | None = None) -> float:
         return sum(cost_of(x, self.set["prices"]) or 0 for x in self.lines
                    if x["ts"].startswith(since) and (who is None or x["member"] in who))
@@ -350,6 +362,11 @@ class Book:
             if mid is None or mid in b:
                 out.append({"scope": m, "limit": n, "used": self.used(who=b), "held": self.holding(b),
                             "running": self.running(b)})
+        for t, n in sorted(self.triads().items()):
+            who = self.scouts(t)
+            if mid is None or mid in who:                # over its whole life, not only this month
+                out.append({"scope": f"triad {t}", "limit": n, "used": sum(cost_of(x, self.set["prices"]) or 0 for x in self.all
+                            if x["member"] in who), "held": self.holding(who), "running": self.running(who)})
         for s in out:
             s["left"] = round(s["limit"] - s["used"] - s["held"], 6)
         return out
@@ -438,6 +455,8 @@ def _name(scope: str) -> str:
 
 
 def _raise(scope: str) -> str:
+    if scope.startswith("triad "):
+        return f"organism triad more {scope[6:]} --budget N"
     return "organism spend limit " + {"month": "--month N", "day": "--day N"}.get(scope, f"--member {scope} N")
 
 
@@ -625,7 +644,7 @@ def main(argv: list[str]) -> int:
         print(json.dumps(d, indent=2, ensure_ascii=False)) if a.json else _print(d)
         return 0
     if cmd == "limit":
-        for f in ("month", "day", "session"):
+        for f in ("month", "day", "session", "triad"):
             ap.add_argument(f"--{f}", type=_amount, default=argparse.SUPPRESS, metavar="N")
         ap.add_argument("--member", nargs=2, action="append", default=[], metavar=("ID", "N"))
         a = vars(ap.parse_args(rest))
@@ -650,6 +669,8 @@ def main(argv: list[str]) -> int:
         for k in ("month", "day", "session"):
             print(f"{k:<20} {money(lim[k]) if k in lim else 'no limit'}"
                   + ("   (Codex and Gemini: by time)" if k == "session" and k in lim else ""))
+        if "triad" in lim:
+            print(f"{'each triad':<20} {money(lim['triad'])}")
         for k, v in (lim.get("members") or {}).items():
             print(f"{k:<20} {money(v)}")
         if why := timers_wait(settings(root)):

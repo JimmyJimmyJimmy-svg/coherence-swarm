@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -29,11 +30,15 @@ from pil import oc  # noqa: E402
 
 
 def write_wall(root: Path, src: str, dst: str, typ: str, payload: dict, citations: list[str], ab: dict,
-               status: str = "PENDING", request: str | None = None, in_reply_to: str | None = None) -> Path:
+               status: str = "PENDING", request: str | None = None, in_reply_to: str | None = None,
+               by_tool: bool = False) -> Path:
     eps = pil.endpoints(root)
     for e in (src, dst):
         if e not in eps:
             oc.die(f"unknown wall endpoint '{e}' (members: {', '.join(sorted(eps))})")
+    scouts = {m["id"] for m in (pil.read_json(root / ".organism" / "registry.json") or {}).get("members", []) if m.get("kind") == "scout"}
+    if not by_tool and {src, dst, os.environ.get("ORGANISM_MEMBER")} & scouts:
+        oc.die("scouts write and get no walls: the others could read them. They hand in a file (organism triad --help)")
     if src == dst:
         oc.die("a wall needs two different endpoints")
     if not pil.TYPE_RX.match(typ):

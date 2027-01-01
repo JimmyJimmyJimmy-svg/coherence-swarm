@@ -201,6 +201,9 @@ axes.
 
 **Root.** The level-0 member. Talks to the human, holds the organism's binder, seeds stewards, brokers knowledge.
 
+**Scout.** A member that looks into one question for a triad, alone, hands in findings with evidence, and ends. It does not
+count as a child of root and knows of no other scout.
+
 **Seam.** Where two units' or members' work meets. Seam defects come from shared objects that do not match.
 
 **Seed (seeding).** Creating a new member; same as speciation. The **seed wall** is the parent's first wall to it.
@@ -239,6 +242,10 @@ urgency routine | elevated | critical. Not a failure: the main sign of where som
 
 **Tier.** How sure we are of a rule or claim: MATHS, ASSUMPTION, PRELIMINARY, PROVISIONAL, VALIDATED, CONVENTION
 (`README.md`).
+
+**Triad.** Three scouts on different makers' models answering one question apart from each other (SW-3). Their findings are
+compared with names hidden, lap by lap, until nothing is open, a tension holds, or the limit is reached
+(`docs/OPERATIONS.md`).
 
 **Trigger.** A measured condition that justifies speciation (T1-T5), brokering (K1-K4) or a pivot.
 

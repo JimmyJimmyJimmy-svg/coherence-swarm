@@ -134,7 +134,8 @@ def org_charters():
         reg = json.loads((root / ".organism" / "registry.json").read_text())
     except (OSError, ValueError):
         return root, []
-    return root, [(m["id"], root / m.get("dir", ".") / "CLAUDE.md") for m in reg.get("members", [])]
+    return root, [(m["id"], root / m.get("dir", ".") / "CLAUDE.md") for m in reg.get("members", [])
+                  if m.get("kind") != "scout"]            # a scout's brief carries all it needs
 
 
 def check(src: dict) -> list[str]:

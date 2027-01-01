@@ -17,6 +17,7 @@ usage: organism <command> [args]   (every command takes --help)
   water <member-id> --task "..."    start a session for a member [--pipe P --model M --request ID --dry-run --wait --force]
   request open|list|show            what the owner asked for, and where it is now
   spend show|limit|price|settle     what sessions cost, and the limits every start is held to
+  triad open|list|show|follow|...   three scouts on three makers' models answer one question, compared blind
   alert list|check|quiet|test       what the owner should know now; sent once, gone when no longer true
   wall write|list|ack|check         walls: routine handoffs between members
   loop open|lap|close|list|show     work that goes round: laps, a limit, closer or going in circles
@@ -51,6 +52,7 @@ case "$cmd" in
   wall)      exec $PY "$KIT/core/pillars/wall.py" "$@" ;;
   request)   exec $PY "$KIT/core/pillars/request.py" "$@" ;;
   spend)     exec $PY "$KIT/core/spend/spend.py" "$@" ;;
+  triad)     exec $PY "$KIT/core/triads/triad.py" "$@" ;;
   alert)     exec $PY "$KIT/core/alerts/alert.py" "$@" ;;
   loop)      exec $PY "$KIT/core/loops/loop.py" "$@" ;;
   surprise)  exec $PY "$KIT/core/pillars/surprise.py" "$@" ;;

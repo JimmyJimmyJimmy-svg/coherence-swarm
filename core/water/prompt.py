@@ -27,6 +27,8 @@ def build(root: Path, mid: str, task: str, rules: bool = True, request: str | No
     r = reg.load(root)
     m = reg.must_get(r, mid)
     name = (json.loads((root / ".organism" / "organism.json").read_text()) or {}).get("name", "")
+    if m["kind"] == "scout":             # its triad wrote a complete brief (core/triads/briefs.py)
+        return _inline(root, mid, task).rstrip() + "\n"
     d = reg.member_dir(root, m)
     chain = [a for a in reversed(reg.ancestors(r, mid))]
     reading = []
@@ -58,7 +60,10 @@ def build(root: Path, mid: str, task: str, rules: bool = True, request: str | No
         *(['- The owner asks for something new: organism request open "their words". Give the id it prints to every',
            "  session you start for it (organism water <member> --request <id>). Where it is now: organism request show <id>.",
            "- What it costs: organism spend show. Only the owner changes a limit or a price: tell them the command.",
-           "- What the owner should know now: organism alert list." + _alerts(root)]
+           "- What the owner should know now: organism alert list." + _alerts(root),
+           "- Something new, and you cannot tell which way is right: organism triad open sends three scouts on different makers'",
+           "  models, each alone, and compares what they find. It costs four sessions a lap or more, so keep it for a real fork",
+           "  in the road, and show the owner its --dry-run first."]
           if m["kind"] == "root" else []),
         "- Work that goes round (build and check, retry until it passes): organism loop open, then organism loop lap",
         "  after every round with what is still open. Exit 4 = the limit is reached: stop and escalate (organism loop --help).",
@@ -75,12 +80,16 @@ def build(root: Path, mid: str, task: str, rules: bool = True, request: str | No
         std = KIT / "rules" / "generated" / "standing.txt"
         lines += ["", std.read_text(encoding="utf-8").rstrip() if std.exists() else "(standing rules missing: run "
                                                                                       "`organism rules render --kit`)"]
-    if len(task.encode()) > TASK_INLINE_MAX:
-        tp = root / ".organism" / "run" / "tasks" / f"{oc.utc_stamp()}_{mid}.md"
-        oc.atomic_write(tp, task)
-        task = f"The task is long; read it in full from {tp}"
-    lines += ["", "YOUR TASK:", task.rstrip()]
+    lines += ["", "YOUR TASK:", _inline(root, mid, task).rstrip()]
     return "\n".join(lines) + "\n"
+
+
+def _inline(root: Path, mid: str, task: str) -> str:
+    if len(task.encode()) <= TASK_INLINE_MAX:
+        return task
+    tp = root / ".organism" / "run" / "tasks" / f"{oc.utc_stamp()}_{mid}.md"
+    oc.atomic_write(tp, task)
+    return f"The task is long; read it in full from {tp}"
 
 
 def _alerts(root: Path) -> str:

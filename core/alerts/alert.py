@@ -7,11 +7,12 @@ itself as soon as it is no longer true.
   organism alert quiet <key>       you have decided to leave it: it stays listed, but no longer needs you
   organism alert test              send a test message, to see that it reaches you
 
-  needs you  the month is spent; the limits were changed past the command
+  needs you  the month is spent; the limits were changed past the command; a triad is back with something to choose
   once       three quarters or nine tenths of the month are used; a pipe refuses its key, has no credit left, is used up
-             for now, or does not answer
+             for now, or does not answer; a triad is back and agrees, or could not finish
   quiet      a day or a member has reached its own limit; at this pace the month runs out early; a plan is 80% used; a loop
-             costs money and gets no closer; a cost is not known; timers wait because there is no limit
+             costs money and gets no closer; a cost is not known; timers wait because there is no limit;
+             a triad waits for room or money
 The first two are sent, each of them once: with $ORGANISM_ALERT_CMD (run with the text as its argument) if that is set, else
 to your Telegram chat if that is set up (integrations/telegram; `once` arrives without a sound). Without either they wait,
 and go out when there is one if they are still true.
@@ -31,7 +32,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 KIT = HERE.parents[1]
-sys.path[:0] = [str(KIT / "core" / d) for d in ("spend", "loops", "pillars", "registry")]
+sys.path[:0] = [str(KIT / "core" / d) for d in ("spend", "loops", "pillars", "registry", "triads")]
 import spend  # noqa: E402
 from spend import oc, pil, money  # noqa: E402
 
@@ -85,7 +86,7 @@ def _money(b: spend.Book) -> list[dict]:
         late = f"At this pace it runs out on {_day(pace['runs_out_on'])}." if pace["runs_out_on"] else "At this pace it lasts the month."
     for s in b.scopes():
         n, gone, name = s["limit"], s["used"] + s["running"], s["scope"]
-        if not n:
+        if not n or name.startswith("triad "):     # (a triad that used up its budget is back, and says so itself)
             continue                       # a limit of 0 is a choice, not news
         stopped = [x["member"] for x in b.lines if x.get("stopped") == name
                    and (name != "day" or x["ts"].startswith(b.day))]
@@ -146,7 +147,8 @@ def _pipes(b: spend.Book) -> list[dict]:
     out = []
     home = {}
     for m in spend.reg.members(b.registry):
-        home.setdefault(m.get("pipe") or "claude", []).append(m["id"])
+        if m.get("status") != "RETIRED":
+            home.setdefault(m.get("pipe") or "claude", []).append(m["id"])
     for pipe in sorted({x["pipe"] for x in b.all} | {r["pipe"] for r in b.held}):
         bad = []                                   # the unbroken run of failures at the end, newest first
         for x in reversed([x for x in b.all if x["pipe"] == pipe and not x.get("stopped")]):
@@ -208,6 +210,24 @@ def _loops(b: spend.Book) -> list[dict]:
     return out
 
 
+def _triads(b: spend.Book) -> list[dict]:
+    import triad
+    out = []
+    for t in triad.news(b.root):
+        show, close = f"organism triad show {t['id']}", f"organism triad close {t['id']}"
+        a = {"key": f"triad:{t['id']}", "triad": t["id"], "question": t["question"], "episode": t["ended_at"] or "", "do": [show, close]}
+        if t["status"] == "out":
+            out.append({**a, "key": f"triad-waits:{t['id']}", "level": QUIET, "title": f"Triad {t['id']} waits", "detail": t["waiting"]})
+            continue
+        if t["tensions"]:
+            a["do"] = [show, f"organism triad follow {t['id']} 1 --way a|b|both"]
+        elif t["unclear"] or t["why"] == "money" or t["outcome"] == "failed":
+            a["do"] = [show, f"organism triad more {t['id']}" + (" --budget N" if t["why"] == "money" else " --laps 1" * (t["outcome"] != "failed")), close]
+        out.append({**a, "level": ONCE if t["outcome"] in ("converged", "failed") else NEEDS, "title": f"Triad {t['id']} is back",
+                    "detail": f"{t['question']} {t['title']}", "if_quiet": f"Triad {t['id']} is back"})
+    return out
+
+
 def _surprise():
     import surprise
     return surprise
@@ -216,7 +236,7 @@ def _surprise():
 def now(root: Path) -> list[dict]:
     b = spend.Book(root)
     found = []
-    for part in (_money, _pipes, _loops):
+    for part in (_money, _triads, _pipes, _loops):
         try:
             found += part(b)
         except (ValueError, KeyError, TypeError) as e:      # one damaged record must not hide the other alerts

@@ -7,7 +7,8 @@ Writes the toolkit's PreToolUse hooks into .claude/settings.json of the organism
 core/hooks/ are replaced. --check exits 1 if any member directory lacks the current hooks.
 
 Hooks: urgency_hook.sh (every tool call: delivers signed URGENT signals) and refocus_hook.sh (Bash|Write|Edit:
-rule-citation banner; denies a new wall without anti_binder).
+rule-citation banner; denies a new wall without anti_binder). In a scout's folder also scout_hook.sh (every tool call:
+keeps it from the other scouts' work and from writing anywhere else).
 """
 from __future__ import annotations
 
@@ -24,24 +25,25 @@ import organism_common as oc  # noqa: E402
 MARK = str(KIT / "core" / "hooks") + "/"
 
 
-def wanted(root: Path) -> list[dict]:
+def wanted(root: Path, d: Path) -> list[dict]:
     env = "ORGANISM_ROOT=" + shlex.quote(str(root))
     cmd = lambda h: f"{env} bash {shlex.quote(MARK + h)}"
     return [
         {"matcher": "*", "hooks": [{"type": "command", "command": cmd("urgency_hook.sh")}]},
         {"matcher": "Bash|Write|Edit", "hooks": [{"type": "command", "command": cmd("refocus_hook.sh")}]},
+        *([{"matcher": "*", "hooks": [{"type": "command", "command": cmd("scout_hook.sh") + " " + shlex.quote(str(d))}]}]
+          if d.parent.parent == root / "triads" else []),
     ]
 
 
 def _ours(entry: dict) -> bool:
-    return any("/core/hooks/urgency_hook.sh" in h.get("command", "") or "/core/hooks/refocus_hook.sh" in h.get("command", "")
-               for h in entry.get("hooks", []))
+    return any(f"/core/hooks/{n}_hook.sh" in h.get("command", "") for h in entry.get("hooks", []) for n in ("urgency", "refocus", "scout"))
 
 
-def merged(settings: dict, root: Path) -> dict:
+def merged(settings: dict, root: Path, d: Path) -> dict:
     s = json.loads(json.dumps(settings))
     pre = [e for e in s.setdefault("hooks", {}).get("PreToolUse", []) if not _ours(e)]
-    s["hooks"]["PreToolUse"] = wanted(root) + pre
+    s["hooks"]["PreToolUse"] = wanted(root, d) + pre
     return s
 
 
@@ -66,7 +68,7 @@ def install(root: Path, dirs: list[Path] | None = None) -> list[Path]:
             cur = json.loads(p.read_text()) if p.exists() else {}
         except ValueError:
             oc.die(f"{p} does not parse; fix it by hand, then rerun")
-        new = merged(cur, root)
+        new = merged(cur, root, d)
         if new != cur:
             oc.atomic_write(p, json.dumps(new, indent=2) + "\n")
             changed.append(p)
@@ -82,7 +84,7 @@ def check(root: Path) -> list[str]:
         except (OSError, ValueError):
             bad.append(f"{p}: missing or unreadable")
             continue
-        if merged(cur, root) != cur:
+        if merged(cur, root, d) != cur:
             bad.append(f"{p}: hooks missing or stale")
     return bad
 

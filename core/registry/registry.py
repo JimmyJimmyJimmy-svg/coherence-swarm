@@ -60,12 +60,12 @@ def main(argv: list[str]) -> int:
         want = argv[1] if len(argv) > 1 else None
         live = sessions.alive(root)
         for m in r["members"]:
-            if want and m["id"] != want:
+            if want and m["id"] != want or not want and m["kind"] == "scout" and m["status"] == "RETIRED":
                 continue
             pids = [str(e["pid"]) for e in live if e["member"] == m["id"]]
             print(f"{m['id']:<24} {m['status']:<8} pipe={m['pipe']:<12} live={','.join(pids) or '-':<10} "
                   f"pending_walls={pending_inbound(root, m['id'])}"
-                  f"{'' if m.get('certification') or m['kind'] == 'root' else '  uncertified'}")
+                  f"{'' if m.get('certification') or m['kind'] in ('root', 'scout') else '  uncertified'}")
         return 0
     print(__doc__, file=sys.stderr)
     return 2

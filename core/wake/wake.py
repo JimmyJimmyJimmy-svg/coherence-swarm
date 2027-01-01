@@ -2,7 +2,7 @@
 """organism wake [--apply] [--json] — bounded waker for members that have old, unanswered walls and no live session.
 
 A member is woken when ALL hold (constants are CONVENTIONS, override with env):
-  - it is not root, not RETIRED, and has no live session (.organism/run/active.json, process checked);
+  - it is not root, not a scout, not RETIRED, and has no live session (.organism/run/active.json, process checked);
   - walls/<x>-to-<member>/ holds a PENDING or RETRY wall older than ORGANISM_WAKE_MIN_AGE_MIN (default 100 minutes:
     one coordination round trip) and younger than ORGANISM_WAKE_MAX_AGE_DAYS (default 30; older ones are left for
     a human);
@@ -51,7 +51,7 @@ def plan(root: Path) -> tuple[list[dict], dict]:
     out = []
     for m in r["members"]:
         mid = m["id"]
-        if m["kind"] == "root" or m.get("status") == "RETIRED" or mid in live:
+        if m["kind"] in ("root", "scout") or m.get("status") == "RETIRED" or mid in live:
             continue
         if now - state["last_wake"].get(mid, 0) < 86400:
             continue

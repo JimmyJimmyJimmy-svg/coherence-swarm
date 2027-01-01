@@ -73,6 +73,10 @@ ORGANISM_MAX_DEPTH=4 ORGANISM_BOUNDS_REASON="audit trail needs its own level" \
   organism speciate subroot sub-deeper --parent sub-deep --binder "..."
 ```
 
+Scouts are not part of this. `organism triad open` adds three of them and one member that compares, in `triads/<id>/`. They
+are members of kind `scout` under root: they do not count as its children, need no certification, start nobody, and retire when
+the triad is closed (see Triads in `docs/OPERATIONS.md`).
+
 ## Certification
 
 A new member is `uncertified` until someone checks it against the pattern index `theory/CANON_INDEX.md`

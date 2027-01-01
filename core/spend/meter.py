@@ -84,6 +84,18 @@ def _alerts(root: Path) -> None:
         pass
 
 
+def _triad(root: Path, member: str) -> None:
+    """A scout's session is over: let its triad go on. It must never keep a meter from its work either."""
+    try:
+        tid = (spend.reg.get(spend.reg.load(root), member) or {}).get("triad")
+        if tid:
+            sys.path.insert(0, str(HERE.parent / "triads"))
+            import triad
+            triad.step(root, tid)
+    except (Exception, SystemExit):  # noqa: BLE001 — cron tries again
+        pass
+
+
 class Signal:
     """The one URGENT this meter has sent. It is taken back if nobody read it, so that it cannot reach a later session."""
 
@@ -194,6 +206,7 @@ def watch(root: Path, f: Path) -> None:
     sig.take_back()
     if f.exists():
         spend.close(root, f)
+    _triad(root, rec["member"])
     _alerts(root)
 
 

@@ -100,6 +100,9 @@ through a command of your own (see "Alerts" in `docs/OPERATIONS.md`).
 `organism spend show` says what it has cost. Codex and Gemini report no cost, so give them a price:
 `organism spend price --help`, and "Spend" in `docs/OPERATIONS.md`.
 
+When you cannot tell which way is right, send three makers' models to look into it apart from each other:
+`organism triad --help`, and "Triads" in `docs/OPERATIONS.md`.
+
 Day to day: talk to root (start Claude Code in `~/my-org`, or `organism water root --task "..."`), read
 `organism status` and `organism surprise list`, and let root and the stewards start the members. To see how far one
 thing you asked for has got: `organism request list`, then `organism request show <id>`.

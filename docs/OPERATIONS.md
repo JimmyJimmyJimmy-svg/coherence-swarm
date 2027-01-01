@@ -151,6 +151,55 @@ What it does not do:
 So set a hard limit with each provider as well. `organism spend settle` closes sessions whose end nobody recorded, for
 example after a crash; every start does the same first. `settle --past` also reads logs from before spend was tracked.
 
+## Triads: three makers, one question
+
+For a real fork in the road, when nobody can tell yet which way is right. Three scouts on three makers' models look into one
+question, each from its own side and without seeing the others. Then their findings are compared with names and pipes hidden.
+
+```bash
+organism triad open rent-tents --question "Should we rent out tents too?" \
+  --side "What campers do today" --side "What it would cost" --side "What could go wrong" \
+  --pipe claude --pipe codex --pipe grok --budget 12 --dry-run     # who, and what it may cost; without --dry-run it starts
+organism triad show rent-tents                                     # what they agree on, what is open, what led nowhere
+organism triad follow rent-tents 1 --way a                         # the way you choose; root gets it as a wall from you
+organism triad close rent-tents                                    # the scouts retire, what they found stays
+```
+
+Root can open one for you, for a request of yours that is still open. Nothing else can.
+
+**A lap.** Each scout hands in up to eight findings, each with evidence: a file that exists, or a web address. Another
+session sorts them: agreed, open, or led nowhere. The tool sends it back if a finding is missing, if it is in two places or if
+an agreement does not quote both scouts word for word. The next lap asks all three about the open points and nothing else, in
+neutral words: they are not told who said what, or how many.
+
+| It ends when | What you get |
+|---|---|
+| they converge: nothing is open | what they agree on |
+| a tension holds: it survived a lap aimed at it, two scouts stand on two sides with their own evidence, each side leads to different work, and it is known what would settle it | the ways that stay open, for you to choose from |
+| the limit: 3 laps (`--laps`) or `--budget` | what is agreed, and what is still unclear. `organism triad more` goes on from there |
+
+**What an agreement is worth.** Makers count, not pipes. Two makers or more: "seen again", and root writes it into its canon as
+PROVISIONAL. One maker: "seen once", PRELIMINARY, because models from one maker share their mistakes. Gemini and Antigravity
+are one maker, and a model whose maker the kit does not know counts as nobody. It never says "confirmed": three models can be
+wrong together.
+
+**Who compares.** A maker that has no scout out: `--compare`, or the first one you are logged in to. Without a fourth the
+scouts' own programs take turns, and the result says so.
+
+**Working apart.** A scout's brief does not say who else is out. Claude Code and Grok refuse a look into another scout's folder
+(`core/hooks/scout_hook.sh`), and Codex and Grok let a scout write only in its own. Afterwards the tool reads each scout's log:
+one that looked anyway keeps its findings, but they support no agreement. Codex's log does not say what it did, so its own
+record under `~/.codex/sessions` is read; if there is none, the result says it could not be checked. This catches mistakes, not
+a model that hides what it does.
+
+**Cost.** Four sessions a lap, or more when one has to be repeated (three tries each). `--budget` holds for the whole triad and
+over all its laps; `organism spend limit --triad N` sets one for each triad that has none. A pipe that does not say what it
+costs counts only once it has a price. Scouts take turns when there is no room for all three, and each session has 90 minutes
+(`ORGANISM_TRIAD_MAX_MIN`).
+
+It goes on by itself after every session; cron looks every five minutes after the ones that had to wait. Everything is in
+`triads/<id>/`: `triad.json`, and each scout's findings lap by lap. `organism loop show <id> --member <id>-compare` has its laps.
+
 ## Alerts: what you should know now
 
 ```bash
@@ -163,9 +212,9 @@ An alert is worked out from how things stand. So nobody has to close it: it goes
 
 | Level | When | Sent |
 |---|---|---|
-| needs you | the month is spent; the limits were changed past the command | once |
-| once | 75% or 90% of the month; a pipe refuses its key, has no credit left, is used up for now, or does not answer | once, without a sound on Telegram |
-| quiet | a day's or a member's limit is reached; at this pace the month runs out early; a plan is 80% used; a loop costs money and gets no closer; a cost is not known; timers wait for a limit | no |
+| needs you | the month is spent; the limits were changed past the command; a triad is back with something to choose | once |
+| once | 75% or 90% of the month; a pipe refuses its key, has no credit left, is used up for now, or does not answer; a triad is back and agrees, or could not finish | once, without a sound on Telegram |
+| quiet | a day's or a member's limit is reached; at this pace the month runs out early; a plan is 80% used; a loop costs money and gets no closer; a cost is not known; timers wait for a limit; a triad waits for room or money | no |
 
 They go to your Telegram chat once that is set up (`integrations/telegram/SETUP.md`), or to a command of your own:
 `ORGANISM_ALERT_CMD` in `.env`, run with the text as its argument. The meters look again after every session and every
@@ -214,6 +263,8 @@ member directory (project settings only; your `~/.claude` is untouched; other se
 - `core/hooks/refocus_hook.sh` (Bash, Write, Edit): denies writing a new wall file without `anti_binder`, and prints
   the rule ids to cite on wall writes and session starts.
 
+The folders of a triad's scouts get a third one, `core/hooks/scout_hook.sh` (see Triads).
+
 These hooks run in Claude Code and Grok Build. Grok passes on only the first 256 characters of a refusal, so an URGENT
 names the file to read before it repeats the text. The other pipes do not run Claude Code hooks; for them the same rules reach the
 session through the prompt, and the tools (`organism wall write` and the rest) refuse malformed input.
@@ -254,7 +305,7 @@ organism cron install --yes    # merge it into your user crontab (only this orga
 organism cron remove --yes
 ```
 
-Default: alerts every 5 minutes; dashboards every 15 minutes; archive, rules check, wall check and wake hourly; host watchdog every
+Default: triads and alerts every 5 minutes; dashboards every 15 minutes; archive, rules check, wall check and wake hourly; host watchdog every
 10 minutes; drift every 6 hours; prune daily. Wake only starts sessions when `ORGANISM_WAKE_APPLY=1` is set in the
 crontab environment and a monthly spend limit is set; run it in dry-run mode for a few days first and read
 `logs/wake.jsonl`.

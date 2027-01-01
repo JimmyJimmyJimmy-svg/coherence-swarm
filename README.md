@@ -9,7 +9,7 @@ behind the rules on day one, so you don't have to build them yourself.
 
 | Part | What it gives you | Where |
 |---|---|---|
-| Runtime | `organism` command: init, speciate (grow members within bounds), water (start a session on any of 6 agent CLIs), failover switch, session cap, spend record and limits, alerts | `bin/`, `core/`, `lib/pipes/` |
+| Runtime | `organism` command: init, speciate (grow members within bounds), water (start a session on any of 6 agent CLIs), failover switch, session cap, spend record and limits, alerts, triads (three makers' models look into one question apart) | `bin/`, `core/`, `lib/pipes/` |
 | Coordination | four channels: **walls** (routine handoffs), **patches** (structural changes), **surprises** (things nobody planned for), **archive** (append-only canon history), plus signed URGENT signals and dashboards. Every request from you gets an id that follows the work, so `organism request show` says where it is | `core/pillars/` |
 | Discipline | rules generated from one source into every session prompt and a pre-tool hook; drift sensor; wake gate for stalled work; loops with a lap record and a limit, reported as closer, stalled or circling | `rules/`, `core/hooks/`, `core/sensors/`, `core/wake/`, `core/loops/` |
 | Operations | crontab generator, host watchdogs, encrypted backup and restore, `doctor` | `core/cron/`, `core/backup/`, `core/doctor/` |

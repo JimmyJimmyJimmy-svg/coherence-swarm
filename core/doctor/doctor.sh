@@ -95,7 +95,7 @@ else
       || warn "alerts are not sent anywhere: set up Telegram or ORGANISM_ALERT_CMD, then organism alert test"
   fi
   grep -q 'REPLACE ME' "$ROOT/CLAUDE.md" 2>/dev/null && warn "root binder not written yet (edit CLAUDE.md and the registry binder)" || ok "root binder set"
-  unc="$(jq -r '[.members[] | select(.kind != "root" and .status == "ACTIVE" and (.certification == null))] | map(.id) | join(",")' "$ROOT/.organism/registry.json")"
+  unc="$(jq -r '[.members[] | select(.kind != "root" and .kind != "scout" and .status == "ACTIVE" and (.certification == null))] | map(.id) | join(",")' "$ROOT/.organism/registry.json")"
   [[ -z "$unc" ]] && ok "every member certified" || warn "uncertified members: $unc (organism speciate certify request ...)"
   out="$($PY "$KIT/core/pillars/wall.py" check 2>&1)" && ok "walls well-formed" || warn "$(tail -1 <<<"$out") (organism wall check)"
   for s in walls patches surprises archive; do

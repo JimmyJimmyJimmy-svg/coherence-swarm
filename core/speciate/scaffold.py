@@ -15,7 +15,8 @@ import organism_common as oc  # noqa: E402
 import tmpl  # noqa: E402
 import render as rules_render  # noqa: E402
 
-CHARTER = {"root": "root/CLAUDE.md.tmpl", "steward": "steward/CLAUDE.md.tmpl", "subroot": "subroot/CLAUDE.md.tmpl"}
+CHARTER = {"root": "root/CLAUDE.md.tmpl", "steward": "steward/CLAUDE.md.tmpl", "subroot": "subroot/CLAUDE.md.tmpl",
+           "scout": "scout/CLAUDE.md.tmpl"}
 
 
 def _write_new(p: Path, text: str, created: list) -> None:
@@ -54,9 +55,11 @@ def write_member(root: Path, m: dict, *, name: str, anti_binder: str, parent_cla
     charter = rules_render.apply_block(tmpl.render(CHARTER[m["kind"]], v))
     _write_new(d / "CLAUDE.md", charter, created)
     mirror_agents_md(d)
-    _write_new(d / "CANON.md", tmpl.render("CANON.md.tmpl", v), created)
+    if m["kind"] != "scout":         # a scout knows nothing and leaves nothing but its findings
+        _write_new(d / "CANON.md", tmpl.render("CANON.md.tmpl", v), created)
     state = tmpl.render("state.json.tmpl", v)
     json.loads(state)  # the template must stay valid JSON after filling
     _write_new(d / ".swarms" / "state.json", state, created)
-    _write_new(d / ".swarms" / "HANDOFF.md", tmpl.render("HANDOFF.md.tmpl", v), created)
+    if m["kind"] != "scout":
+        _write_new(d / ".swarms" / "HANDOFF.md", tmpl.render("HANDOFF.md.tmpl", v), created)
     return created

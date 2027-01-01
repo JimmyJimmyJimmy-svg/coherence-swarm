@@ -4,12 +4,16 @@
 # writes ok.txt in its working directory and a REPORT wall to its parent through the organism tool.
 # STUB_SLEEP=N keeps it alive N seconds first (for live-session tests). STUB_EXIT=N sets its exit code.
 # STUB_LOG=<file> makes it print that file (a log of the real program) in place of its own last line.
+# STUB_PLAY=<file> makes a scout of a triad play the part written for it there (tests/runtime/play.py).
+# STUB_RUN=<command> runs that command first, inside the session.
 # STUB_STARTS=<member> makes it start that member, with STUB_STARTS_ARGS, and log the answer.
 set -u
 if [[ -n "${STUB_ARGV_LOG:-}" ]]; then printf '%s\n' "${STUB_NAME:-$(basename "$0")}" "$@" > "$STUB_ARGV_LOG"; fi
 [[ -n "${STUB_SLEEP:-}" ]] && sleep "$STUB_SLEEP"
 printf '{"type":"system","stub":"%s","member":"%s","cwd":"%s","sandboxed":"%s"}\n' "${STUB_NAME:-$(basename "$0")}" "${ORGANISM_MEMBER:-}" "$PWD" "${ORGANISM_STARTER:+yes}"
 echo OK > ok.txt
+if [[ -n "${STUB_RUN:-}" ]]; then c="$STUB_RUN"; unset STUB_RUN; bash -c "$c"; exit $?; fi
+if [[ -n "${STUB_PLAY:-}" ]]; then python3 -B "$(dirname "$0")/../play.py" "$STUB_PLAY"; exit $?; fi
 if [[ -n "${STUB_STARTS:-}" ]]; then
   m="$STUB_STARTS"; unset STUB_STARTS
   # shellcheck disable=SC2086

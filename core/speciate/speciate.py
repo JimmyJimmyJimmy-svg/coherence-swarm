@@ -64,6 +64,8 @@ def _new_member(kind: str, mid: str, parent_id: str, binder: str, pipe: str, own
         if reg.get(r, mid):
             oc.die(f"member '{mid}' already exists")
         parent = reg.must_get(r, parent_id)
+        if "scout" in (parent["kind"], (reg.get(r, os.environ.get("ORGANISM_MEMBER", "")) or {}).get("kind")):
+            oc.die("a scout has no members: it looks into one question and ends")
         if parent.get("status") == "RETIRED":
             oc.die(f"parent '{parent_id}' is retired")
         level = parent["level"] + 1

@@ -14,7 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
 import organism_common as oc  # noqa: E402
 
-KINDS = ("root", "steward", "subroot")
+KINDS = ("root", "steward", "subroot", "scout")      # scout: for one triad only (core/triads)
 PIPES = ("claude", "codex", "gemini", "antigravity", "grok", "open")
 STATUSES = ("ACTIVE", "DORMANT", "RETIRED")
 DEFAULT_MAX_DEPTH = 3
@@ -75,7 +75,8 @@ def must_get(reg: dict, mid: str) -> dict:
 
 
 def children(reg: dict, mid: str, active_only: bool = True) -> list[dict]:
-    return [m for m in reg.get("members", []) if m.get("parent") == mid
+    """The members below one member. Scouts are not counted: they come and go with their triad."""
+    return [m for m in reg.get("members", []) if m.get("parent") == mid and m.get("kind") != "scout"
             and (not active_only or m.get("status", "ACTIVE") != "RETIRED")]
 
 
