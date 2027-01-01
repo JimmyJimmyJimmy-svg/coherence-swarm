@@ -35,7 +35,7 @@ organism speciate steward ops --binder "Keep billing and support working."
 organism speciate subroot sub-billing --parent steward-ops --binder "Invoices go out correct and on time."
 ```
 
-Options: `--pipe claude|codex|gemini|antigravity|open|open:<endpoint>`, `--owns 'path/glob/**'` (repeatable; default
+Options: `--pipe claude|codex|gemini|antigravity|grok|open|open:<endpoint>`, `--owns 'path/glob/**'` (repeatable; default
 the member's own directory), `--anti-binder "the failure mode most likely here"`, `--task "first task"` (goes into
 the seed wall).
 

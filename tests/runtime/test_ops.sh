@@ -52,6 +52,7 @@ check "agents-md repairs it" organism agents-md
 check "mirror back" test "$(readlink stewards/ops/AGENTS.md)" = CLAUDE.md
 # backup / restore (plain: keys left out)
 echo 'SOME_KEY=not-a-real-secret' >> .env
+mkdir -p .organism/grok && echo 'a login' > .organism/grok/auth.json
 check "backup plain" organism backup --dest "$T_TMP/bk"
 arc="$(ls "$T_TMP"/bk/organism-zeta-*.tar.gz | head -1)"
 check "sidecar written" test -f "$arc.json"
@@ -60,6 +61,7 @@ check "backup --keep 1" organism backup --dest "$T_TMP/bk" --keep 1
 check "only one archive kept" test "$(ls "$T_TMP"/bk/*.tar.gz | wc -l)" = 1
 arc="$(ls "$T_TMP"/bk/organism-zeta-*.tar.gz | head -1)"
 check_not "plain backup holds no .env" bash -c "tar tzf '$arc' | grep -qx .env"
+check_not "no backup holds the Grok home" bash -c "tar tzf '$arc' | grep -q '^.organism/grok'"
 check "restore" organism restore "$arc" --into "$T_TMP/restored"
 check "restored registry valid" env ORGANISM_ROOT="$T_TMP/restored" organism registry validate
 check "restored hooks point at the new place" grep -q "$T_TMP/restored" "$T_TMP/restored/.claude/settings.json"

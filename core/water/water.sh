@@ -4,7 +4,7 @@
 #
 # Starts one agent session for a registered member: the one launch gate for every pipe.
 #   pipe   --pipe > $ORGANISM_PIPE_OVERRIDE (failover switch) > the member's registry `pipe` (claude | codex | gemini |
-#          antigravity | open | open:<endpoint>). A member with "pipe_locked": true keeps its pipe under an override
+#          antigravity | grok | open | open:<endpoint>). A member with "pipe_locked": true keeps its pipe under an override
 #          unless ORGANISM_PIPE_FAILOVER_ACK=owner.
 #   model  --model > the member's registry `model` > the pipe CLI's default. Each adapter forwards only names in its
 #          own namespace (lib/pipes/*.sh).
@@ -12,7 +12,7 @@
 #   --dry-run   print the exact command (prompt included) and working directory; start nothing; load no keys.
 #   --wait      stay in the foreground until the session exits and return its exit code (default: background).
 #   --force     stop a live session of the same member first (TERM, then KILL after 10 s).
-#   --resume    continue an existing Claude Code session (claude pipe only).
+#   --resume    continue an existing session (claude and grok pipes only).
 #   --request   the owner's request this session works on (organism request); default: the one the calling session has.
 #               The session gets it as $ORGANISM_REQUEST, so the walls, loops and sessions it starts carry it too.
 # Gates before a real start: one live session per member (exit 2), at most $ORGANISM_MAX_SESSIONS live sessions in
@@ -28,7 +28,7 @@ PY="python3 -B"
 usage() { sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 [[ $# -eq 0 || "$1" == -h || "$1" == --help ]] && { usage; [[ $# -eq 0 ]] && exit 2; exit 0; }
 
-MEMBER="$1"; shift
+ARGS=("$@"); MEMBER="$1"; shift
 TASK=""; TASK_FILE=""; PIPE_ARG=""; MODEL_ARG=""; RESUME=""; REQ_ARG=""; DRY=0; WAIT=0; FORCE=0; NORULES=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -47,6 +47,10 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 [[ -n "$TASK" || -n "$TASK_FILE" ]] || die "--task or --task-file is required" 2
+
+if [[ -n "${ORGANISM_STARTER:-}" && "$DRY" -eq 0 ]]; then   # inside a sandbox: the start happens outside it
+  exec $PY "$HERE/starter.py" ask "$ORGANISM_STARTER" "${ARGS[@]}"
+fi
 
 ROOT="$(org_root)"; export ORGANISM_ROOT="$ROOT"
 REGPY="$KIT/core/registry/registry.py"
@@ -81,8 +85,8 @@ for n in names:
 PY
 }
 export_from_env() { local k v; while IFS= read -r -d '' k && IFS= read -r -d '' v; do export "$k=$v"; done < <(envsel "$@"); }
-export_from_env CLAUDE_USE_SUBSCRIPTION CLAUDE_BIN CODEX_BIN GEMINI_BIN AGY_BIN AGY_AUTH AGY_MODEL OPENCODE_BIN \
-  OPEN_PIPE_ENDPOINT ORGANISM_MAX_SESSIONS ORGANISM_MIN_FREE_MB
+export_from_env CLAUDE_USE_SUBSCRIPTION CLAUDE_BIN CODEX_BIN GEMINI_BIN AGY_BIN AGY_AUTH AGY_MODEL GROK_BIN \
+  GROK_AUTH GROK_SANDBOX OPENCODE_BIN OPEN_PIPE_ENDPOINT ORGANISM_MAX_SESSIONS ORGANISM_MIN_FREE_MB
 
 PIPE="${PIPE_ARG:-${ORGANISM_PIPE_OVERRIDE:-$MPIPE}}"; PIPE="${PIPE:-claude}"
 if [[ -z "$PIPE_ARG" && -n "${ORGANISM_PIPE_OVERRIDE:-}" && "$LOCKED" == true && "$PIPE" != "$MPIPE" \
@@ -91,9 +95,9 @@ if [[ -z "$PIPE_ARG" && -n "${ORGANISM_PIPE_OVERRIDE:-}" && "$LOCKED" == true &&
   PIPE="$MPIPE"
 fi
 BASE="${PIPE%%:*}"; ENDPOINT=""; [[ "$PIPE" == *:* ]] && ENDPOINT="${PIPE#*:}"
-case "$BASE" in claude|codex|gemini|antigravity|open) ;; *) die "unknown pipe '$PIPE'" 2 ;; esac
+case "$BASE" in claude|codex|gemini|antigravity|grok|open) ;; *) die "unknown pipe '$PIPE'" 2 ;; esac
 [[ -n "$ENDPOINT" && "$BASE" != open ]] && die "only the open pipe takes an endpoint suffix (got '$PIPE')" 2
-[[ -n "$RESUME" && "$BASE" != claude ]] && die "--resume works on the claude pipe only" 2
+[[ -n "$RESUME" && "$BASE" != claude && "$BASE" != grok ]] && die "--resume works on the claude and grok pipes only" 2
 MODEL="${MODEL_ARG:-$MMODEL}"
 
 TMPD="$(mktemp -d)"; trap 'rm -rf "$TMPD"' EXIT
@@ -103,11 +107,11 @@ else PROMPT="$($PY "$HERE/prompt.py" "$MEMBER" "$TMPD/task" $NORULES ${REQUEST:+
 
 # shellcheck source=/dev/null
 source "$KIT/lib/pipes/$BASE.sh"
-DISPATCH_CMD=(); DISPATCH_KEYS=()
+DISPATCH_CMD=(); DISPATCH_KEYS=(); DISPATCH_SANDBOXED=0
 case "$BASE" in
-  claude) build_cmd_claude "$MODEL" "$PROMPT" "$ROOT" "$RESUME" ;;
-  open)   build_cmd_open "$MODEL" "$PROMPT" "$ROOT" "$ENDPOINT" || exit 1 ;;
-  *)      "build_cmd_$BASE" "$MODEL" "$PROMPT" "$ROOT" || exit 1 ;;
+  claude|grok) "build_cmd_$BASE" "$MODEL" "$PROMPT" "$ROOT" "$RESUME" || exit 1 ;;
+  open)        build_cmd_open "$MODEL" "$PROMPT" "$ROOT" "$ENDPOINT" || exit 1 ;;
+  *)           "build_cmd_$BASE" "$MODEL" "$PROMPT" "$ROOT" || exit 1 ;;
 esac
 
 STAMP="$(utc_stamp)"; LOG="$ROOT/logs/$MEMBER-$STAMP.jsonl"
@@ -129,6 +133,8 @@ if [[ "${DISPATCH_CMD[0]}" == env ]]; then   # the real binary is the first word
   done
 fi
 
+if declare -F "prepare_$BASE" >/dev/null; then why="$("prepare_$BASE" "$ROOT" "$MDIR")" || die "the $BASE pipe cannot start: $why"; fi
+
 mkdir -p "$ROOT/logs" "$ROOT/.organism/run"
 SESS="$KIT/core/registry/sessions.py"
 audit() {  # audit <event> [pid] [rc]
@@ -149,9 +155,12 @@ if [[ -n "$alive" ]]; then
   if [[ "$FORCE" -ne 1 ]]; then
     audit refused_alive; die "member $MEMBER already has a live session (pid $alive); use --force to replace it, or 'organism urgent send $MEMBER' to reach it" 2
   fi
-  for p in ${alive//,/ }; do kill -TERM "$p" 2>/dev/null || true; done
+  # The whole process group (setsid below makes the pid its leader): a pipe may run inside a wrapper, as Grok does in its
+  # sandbox, and stopping the wrapper alone leaves the session working.
+  stop() { kill "-$1" -- "-$2" 2>/dev/null || kill "-$1" "$2" 2>/dev/null || true; }
+  for p in ${alive//,/ }; do stop TERM "$p"; done
   for _ in $(seq 20); do [[ -z "$($PY "$SESS" alive "$MEMBER")" ]] && break; sleep 0.5; done
-  for p in ${alive//,/ }; do kill -KILL "$p" 2>/dev/null || true; done
+  for p in ${alive//,/ }; do stop KILL "$p"; done
   audit forced_stop "${alive%%,*}"
 fi
 max="${ORGANISM_MAX_SESSIONS:-4}"; n="$($PY "$SESS" count)"
@@ -166,8 +175,11 @@ export ORGANISM_MEMBER="$MEMBER" WATERING_DOMAIN="$MEMBER" ORGANISM_PIPE_USED="$
 if [[ -n "$REQUEST" ]]; then export ORGANISM_REQUEST="$REQUEST"; else unset ORGANISM_REQUEST; fi
 export PATH="$KIT/bin:$PATH"
 cd "$MDIR"
-setsid nohup "${DISPATCH_CMD[@]}" >"$LOG" 2>&1 </dev/null &
+STARTER=""
+if (( DISPATCH_SANDBOXED )); then STARTER="$(mktemp -d "$ROOT/.organism/run/start.XXXXXX")"; DISPATCH_CMD=(env "ORGANISM_STARTER=$STARTER" "${DISPATCH_CMD[@]}"); fi
+setsid nohup "${DISPATCH_CMD[@]}" >"$LOG" 2>&1 </dev/null 9>&- &
 PID=$!
+[[ -z "$STARTER" ]] || setsid nohup $PY "$HERE/starter.py" serve "$STARTER" "$PID" >/dev/null 2>&1 </dev/null 9>&- &
 $PY "$SESS" register "$MEMBER" "$PID" "$PIPE" "$LOG" "$REQUEST"
 audit launched "$PID"
 flock -u 9; exec 9>&-

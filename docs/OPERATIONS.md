@@ -18,7 +18,7 @@ Every command here is exercised by `tests/runtime/`.
 
 `--dry-run` prints the exact command and starts nothing. `--wait` stays in the foreground and returns the session's
 exit code. `--request <id>` says which of the owner's requests the session works on (next section). `--model` picks a
-model (each pipe forwards only its own model names). `--resume <session-id>` continues a Claude Code session.
+model (each pipe forwards only its own model names). `--resume <session-id>` continues a Claude Code or Grok session.
 
 | Pipe | CLI | Output |
 |---|---|---|
@@ -26,7 +26,16 @@ model (each pipe forwards only its own model names). `--resume <session-id>` con
 | `codex` | `codex exec --json` | JSON per line |
 | `gemini` | `gemini -p -o stream-json` | JSON per line |
 | `antigravity` | `agy -p --output-format stream-json` | JSON per line |
+| `grok` | `grok -p --output-format streaming-json` | JSON per line |
 | `open`, `open:<endpoint>` | `opencode run --format json` | JSON per line |
+
+**Grok runs in a sandbox.** It reads everywhere and writes only in the organism, its own folder and the temp folders, so
+a mistake stays inside the organism. It is a guard against accidents, not a wall between members. On Linux it needs
+`bubblewrap`; without it the gate refuses the start and says so. `GROK_SANDBOX=off` in `.env` runs Grok without it, as
+the claude pipe does; a member that works on files outside the organism needs that, or a profile of your own
+(`GROK_SANDBOX=<name>`). A member started by a Grok session runs outside that sandbox: `organism water` hands the start
+to a small helper (`core/water/starter.py`) that goes through the same gate. With `XAI_API_KEY`, Grok's sessions and
+settings are kept in `.organism/grok/`, out of git and out of backups.
 
 `organism status` shows each member's live sessions and pending walls. To reach a running session, send an URGENT
 (below); to ask it to close cleanly, `organism urgent send <member> --message "..." --wind-down`.
@@ -124,7 +133,8 @@ member directory (project settings only; your `~/.claude` is untouched; other se
 - `core/hooks/refocus_hook.sh` (Bash, Write, Edit): denies writing a new wall file without `anti_binder`, and prints
   the rule ids to cite on wall writes and session starts.
 
-These hooks run in Claude Code. The other pipes do not run Claude Code hooks; for them the same rules reach the
+These hooks run in Claude Code and Grok Build. Grok passes on only the first 256 characters of a refusal, so an URGENT
+names the file to read before it repeats the text. The other pipes do not run Claude Code hooks; for them the same rules reach the
 session through the prompt, and the tools (`organism wall write` and the rest) refuse malformed input.
 
 ## Rules: one source
@@ -186,7 +196,7 @@ Every pipe is a different company's CLI (or, for `open`, your own model server).
 sessions through another for a while:
 
 ```bash
-export ORGANISM_PIPE_OVERRIDE=open:local     # or codex, gemini, antigravity, claude
+export ORGANISM_PIPE_OVERRIDE=open:local     # or codex, gemini, antigravity, grok, claude
 organism water sub-billing --task "..." --dry-run
 ```
 

@@ -28,7 +28,7 @@ organism water <member-id> --task "<task>" [--pipe P] [--model M] [--dry-run]
   live session on the same member, builds the prompt (standing rules, reading order, the task), picks the pipe, logs
   the run under `logs/` and registers it under `.organism/run/`. A hand launch skips all of that.
 - **Never two sessions on one member.** Two sessions racing on one state file write near-duplicates and lose work.
-- **Pipe** = the member's registry `pipe` field (`claude`, `codex`, `gemini`, `open`, `antigravity`), overridable per
+- **Pipe** = the member's registry `pipe` field (`claude`, `codex`, `gemini`, `open`, `antigravity`, `grok`), overridable per
   run. `--dry-run` prints the exact command without running it; use it whenever you change a pipe.
 - **Reading order** in every dispatch: root charter → parent charter → member charter → member CANON.md → state →
   inbound walls (inbound walls before internal work, always).

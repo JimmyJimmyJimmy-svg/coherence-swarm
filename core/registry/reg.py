@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "lib"))
 import organism_common as oc  # noqa: E402
 
 KINDS = ("root", "steward", "subroot")
-PIPES = ("claude", "codex", "gemini", "antigravity", "open")
+PIPES = ("claude", "codex", "gemini", "antigravity", "grok", "open")
 STATUSES = ("ACTIVE", "DORMANT", "RETIRED")
 DEFAULT_MAX_DEPTH = 3
 DEFAULT_MAX_CHILDREN = 5

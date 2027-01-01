@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# urgency_hook.sh — Claude Code PreToolUse hook (installed by `organism hooks install`).
-# Delivers walls/URGENT_<member-id>.json (or URGENT_all.json) to the member it names: prints the signal on stderr and
-# exits 2, which blocks this one tool call and shows the text to the session. The file then moves to walls/consumed/.
+# urgency_hook.sh — PreToolUse hook for Claude Code and Grok Build (installed by `organism hooks install`).
+# Delivers walls/URGENT_<member-id>.json (or URGENT_all.json) to the member it names: denies this one tool call with the
+# signal as the reason, which shows it to the session. The file then moves to walls/consumed/. The answer is JSON on
+# stdout, not exit 2 with stderr, and names the file before the text: of a refusal Grok passes on only the first line of
+# stderr, or the first 256 characters of the JSON reason.
 # Only signals with a valid HMAC (key: .organism/urgent_hmac.key; `organism urgent send` signs) are delivered;
 # unsigned or wrongly signed files move to walls/consumed/rejected/ and are logged, never shown.
 # Identity: $ORGANISM_MEMBER (set by `organism water`), else the deepest member whose directory holds $PWD.
@@ -25,7 +27,7 @@ if [[ -z "$me" ]]; then
 fi
 [[ -n "$me" ]] || exit 0
 
-msg=""; ts="$(date -u +%Y-%m-%dT%H-%M-%SZ)_$$"
+msg=""; where=""; ts="$(date -u +%Y-%m-%dT%H-%M-%SZ)_$$"
 mkdir -p "$root/walls/consumed/rejected" "$root/logs"
 for f in "${files[@]}"; do
   target="$(basename "$f" .json)"; target="${target#URGENT_}"
@@ -38,11 +40,13 @@ for f in "${files[@]}"; do
     mv "$f" "$root/walls/consumed/rejected/${ts}_$(basename "$f")" 2>/dev/null || true
     event=rejected_no_signing_key   # fail closed and say why: the organism's key is missing or short (organism doctor)
   elif ORGANISM_ROOT="$root" python3 -B "$KIT/core/pillars/urgent.py" verify "$f" >/dev/null 2>&1; then
-    msg+=$'\n=== URGENT for '"$me"' (signature valid) ===\n'"$(cat "$f")"$'\n'
+    msg+=$'\n\n'"$(cat "$f")"
     if [[ "$target" == all ]]; then
       mkdir -p "$root/walls/consumed/seen_all"; : > "$seen"   # broadcast stays for the other members
+      where+=" $(basename "$f")"
     else
       mv "$f" "$root/walls/consumed/${ts}_$(basename "$f")"
+      where+=" consumed/${ts}_$(basename "$f")"
     fi
     event=delivered
   else
@@ -53,5 +57,9 @@ for f in "${files[@]}"; do
     >> "$root/logs/urgent_signals.jsonl"
 done
 [[ -n "$msg" ]] || exit 0
-printf '%s\nAct on this signal first, then continue.\n' "$msg" >&2
+msg="=== URGENT for $me (signature valid) ===
+Read it in full and act on it first. In $root/walls:$where$msg"
+if jq -cn --arg r "$msg" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $r}}'
+then exit 0; fi
+printf '%s\n' "$msg" >&2   # jq missing or failed: the older form, which Claude Code shows in full
 exit 2

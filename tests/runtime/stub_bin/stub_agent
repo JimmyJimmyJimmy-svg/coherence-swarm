@@ -1,13 +1,19 @@
 #!/usr/bin/env bash
-# Test stand-in for every agent CLI (claude, codex, gemini, agy, opencode): no network, no model.
+# Test stand-in for every agent CLI (claude, codex, gemini, agy, grok, opencode): no network, no model.
 # Records its argv (one line per word) to $STUB_ARGV_LOG when set, then acts like a session that did its task:
 # writes ok.txt in its working directory and a REPORT wall to its parent through the organism tool.
 # STUB_SLEEP=N keeps it alive N seconds first (for live-session tests). STUB_EXIT=N sets its exit code.
+# STUB_STARTS=<member> makes it start that member, with STUB_STARTS_ARGS, and log the answer.
 set -u
 if [[ -n "${STUB_ARGV_LOG:-}" ]]; then printf '%s\n' "${STUB_NAME:-$(basename "$0")}" "$@" > "$STUB_ARGV_LOG"; fi
 [[ -n "${STUB_SLEEP:-}" ]] && sleep "$STUB_SLEEP"
-printf '{"type":"system","stub":"%s","member":"%s","cwd":"%s"}\n' "${STUB_NAME:-$(basename "$0")}" "${ORGANISM_MEMBER:-}" "$PWD"
+printf '{"type":"system","stub":"%s","member":"%s","cwd":"%s","sandboxed":"%s"}\n' "${STUB_NAME:-$(basename "$0")}" "${ORGANISM_MEMBER:-}" "$PWD" "${ORGANISM_STARTER:+yes}"
 echo OK > ok.txt
+if [[ -n "${STUB_STARTS:-}" ]]; then
+  m="$STUB_STARTS"; unset STUB_STARTS
+  # shellcheck disable=SC2086
+  a="$(organism water "$m" --task "nested" ${STUB_STARTS_ARGS:-} 2>&1)"; printf '{"type":"nested","rc":%s,"answer":%s}\n' "$?" "$(jq -Rs . <<<"$a")"
+fi
 if [[ -n "${ORGANISM_MEMBER:-}" ]]; then
   parent="$(organism registry get "$ORGANISM_MEMBER" parent)"
   [[ -z "$parent" || "$parent" == null ]] && parent=owner

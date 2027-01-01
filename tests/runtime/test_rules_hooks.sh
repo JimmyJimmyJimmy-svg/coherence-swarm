@@ -36,12 +36,24 @@ check_not "wall with anti_binder allowed" contains "$out" deny
 check "wall write gets the citation banner" contains "$out" "RULES [WALL_WRITE]"
 out="$(printf '{"tool_name":"Bash","tool_input":{"command":"organism water sub-billing --task x"}}' | bash "$H/refocus_hook.sh" 2>&1)"
 check "dispatch banner" contains "$out" "RULES [DISPATCH]"
+# the same, under the names Grok Build gives its tools
+out="$(printf '{"tool_name":"write","tool_input":{"file_path":"%s","content":"{}"}}' "$newwall" | bash "$H/refocus_hook.sh" 2>/dev/null)"
+check "grok: new wall without anti_binder denied" contains "$out" '"permissionDecision":"deny"'
+out="$(printf '{"tool_name":"search_replace","tool_input":{"file_path":"%s"}}' "$newwall" | bash "$H/refocus_hook.sh" 2>&1)"
+check "grok: wall edit gets the citation banner" contains "$out" "RULES [WALL_WRITE]"
+out="$(printf '{"tool_name":"run_terminal_command","tool_input":{"command":"organism water sub-billing --task x"}}' | bash "$H/refocus_hook.sh" 2>&1)"
+check "grok: dispatch banner" contains "$out" "RULES [DISPATCH]"
 # urgency hook: signed delivery, forged rejection, broadcast once
 check "urgent send" organism urgent send sub-billing --message "stop invoicing" --from steward-ops
 check "signature verifies" organism urgent verify walls/URGENT_sub-billing.json
-out="$(cd stewards/ops/sub-roots/sub-billing && echo '{}' | ORGANISM_MEMBER= bash "$H/urgency_hook.sh" 2>&1)"; rc=$?
-check "hook blocks with exit 2" test $rc = 2
-check "hook shows the message" contains "$out" "stop invoicing"
+out="$(cd stewards/ops/sub-roots/sub-billing && echo '{}' | ORGANISM_MEMBER= bash "$H/urgency_hook.sh" 2>/dev/null)"; rc=$?
+check "hook answers in JSON, exit 0" test $rc = 0
+check "hook denies the call" jq -e '.hookSpecificOutput | .hookEventName == "PreToolUse" and .permissionDecision == "deny"' <<<"$out"
+why="$(jq -r .hookSpecificOutput.permissionDecisionReason <<<"$out")"
+check "hook shows the message" contains "$why" "stop invoicing"
+said="$(sed -n 's/.* In \(.*\/walls\): \(.*\)$/\1\/\2/p' <<<"$why")"
+check "the first lines name the file that holds it" grep -q "stop invoicing" "$said"
+check "within the 256 characters Grok passes on (any root up to 90)" test $(( $(head -2 <<<"$why" | wc -c) - ${#PWD} + 90 )) -le 256
 check "delivered file moved to consumed" test ! -e walls/URGENT_sub-billing.json
 out="$(echo '{}' | ORGANISM_MEMBER=sub-billing bash "$H/urgency_hook.sh" 2>&1)"; rc=$?
 check "nothing pending -> exit 0" test $rc = 0
@@ -56,8 +68,11 @@ out="$(echo '{}' | ORGANISM_MEMBER=sub-support bash "$H/urgency_hook.sh" 2>&1)";
 check "another member's signal ignored" test $rc = 0
 check "and left in place" test -e walls/URGENT_sub-billing.json
 organism urgent send all --message "everyone read this" >/dev/null
-check_rc "broadcast delivered to sub-support" 2 bash -c "echo '{}' | ORGANISM_MEMBER=sub-support bash $H/urgency_hook.sh"
-check_rc "broadcast not repeated to sub-support" 0 bash -c "echo '{}' | ORGANISM_MEMBER=sub-support bash $H/urgency_hook.sh"
+check "broadcast delivered to sub-support" bash -c "echo '{}' | ORGANISM_MEMBER=sub-support bash $H/urgency_hook.sh | grep -q 'everyone read this'"
+check "broadcast not repeated to sub-support" bash -c "[ -z \"\$(echo '{}' | ORGANISM_MEMBER=sub-support bash $H/urgency_hook.sh)\" ]"
+mkdir "$T_TMP/nojq" && printf '#!/bin/sh\nexit 1\n' > "$T_TMP/nojq/jq" && chmod +x "$T_TMP/nojq/jq"
+out="$(echo '{}' | PATH="$T_TMP/nojq:$PATH" ORGANISM_MEMBER=sub-billing bash "$H/urgency_hook.sh" 2>&1)"; rc=$?
+check "jq broken: still delivered, the older way" bash -c "[ $rc = 2 ] && grep -q \"other member's\" <<<\"\$1\"" _ "$out"
 check_rc "wind-down flag" 0 organism urgent send steward-ops --message "close now" --wind-down
 check "wind-down action recorded" jq -e '.action == "WIND_DOWN"' walls/URGENT_steward-ops.json
 done_t

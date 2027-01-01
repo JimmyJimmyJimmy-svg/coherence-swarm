@@ -13,7 +13,7 @@ from pathlib import Path
 
 KIT = Path(__file__).resolve().parents[2]
 CORE = """# --- core: agent pipes (see docs/QUICKSTART.md) ---
-# Failover switch: route every dispatch through this pipe (claude|codex|gemini|antigravity|open); empty = per-member pipe
+# Failover switch: route every dispatch through this pipe (claude|codex|gemini|antigravity|grok|open); empty = per-member pipe
 ORGANISM_PIPE_OVERRIDE=
 # Optional: Anthropic API key for an API-billed claude pipe; leave empty to use your Claude Code sign-in
 ANTHROPIC_API_KEY=
@@ -21,6 +21,9 @@ ANTHROPIC_API_KEY=
 OPENAI_API_KEY=
 # Gemini API key for the gemini and antigravity pipes
 GEMINI_API_KEY=
+# xAI API key for the grok pipe; to use `grok login` instead, leave it empty and set GROK_AUTH=account
+XAI_API_KEY=
+GROK_AUTH=
 # open pipe: name of the OpenAI-compatible endpoint to use (see lib/pipes); empty = the pipe's default
 OPEN_PIPE_ENDPOINT=
 """

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """organism agents-md [--report] — keep AGENTS.md -> CLAUDE.md symlinks in every member directory.
 
-Codex, OpenCode and Antigravity load AGENTS.md the way Claude Code loads CLAUDE.md; a symlink keeps one charter for
+Codex, OpenCode and Antigravity load AGENTS.md the way Claude Code loads CLAUDE.md (Grok Build reads either, once); a symlink keeps one charter for
 every pipe. A hand-written AGENTS.md (a regular file) is left alone and reported as MANUAL.
 States: SYMLINK_OK, CREATED, WRONG_TARGET, MANUAL, NO_CLAUDE_MD.
 """

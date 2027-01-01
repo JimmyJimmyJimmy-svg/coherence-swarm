@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Test stand-in for bubblewrap: the grok pipe only asks whether it can start. STUB_BWRAP=broken makes it fail.
+[[ "${STUB_BWRAP:-}" != broken ]]

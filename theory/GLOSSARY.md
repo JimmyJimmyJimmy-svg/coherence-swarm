@@ -175,8 +175,8 @@ the owner with `organism patch apply`.
 
 **Pillars.** The four shared directories: walls, patches, surprises, archive. The only state shared across members.
 
-**Pipe.** The agent CLI a member runs on: `claude`, `codex`, `gemini`, `open` (open-weight models through OpenCode) or
-`antigravity`. Set per member in the registry.
+**Pipe.** The agent CLI a member runs on: `claude`, `codex`, `gemini`, `open` (open-weight models through OpenCode),
+`antigravity` or `grok`. Set per member in the registry.
 
 **PRELIMINARY (tier).** A rule from one session or one case.
 

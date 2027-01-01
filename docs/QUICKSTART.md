@@ -8,7 +8,7 @@ minutes. Every command below is run by the toolkit's own tests (`tests/runtime/`
 - Linux (or WSL) with `bash`, `jq`, `python3` (3.8+), `git`, `curl`, `flock`, `setsid`. Optional: `gpg` (encrypted
   backups), `crontab` (scheduled sensors).
 - At least one agent CLI, logged in: Claude Code (`claude`), OpenAI Codex (`codex`), Gemini CLI (`gemini`),
-  Google Antigravity (`agy`) or OpenCode (`opencode`, for open-weight models). Install them from their own
+  Google Antigravity (`agy`), xAI Grok Build (`grok`) or OpenCode (`opencode`, for open-weight models). Install them from their own
   publishers; the toolkit bundles none of them.
 
 ## 1. Get the toolkit and put it on your PATH
@@ -43,6 +43,7 @@ Put only the keys you use into `.env` (one `NAME=value` per line). The pipes nee
 | claude | `claude` logged in (its own login), or `ANTHROPIC_API_KEY=` in `.env` |
 | codex | once: `printenv OPENAI_API_KEY \| codex login --with-api-key` |
 | gemini, antigravity | `GEMINI_API_KEY=` in `.env` |
+| grok | `XAI_API_KEY=` in `.env`, or `grok login` once and `GROK_AUTH=account`; on Linux also the package `bubblewrap` |
 | open | an OpenAI-compatible server; see `lib/pipes/open_endpoints.json` (`local` needs no key) |
 
 Integration keys (payments, email, DNS, ...) are listed by `organism env-example`; see `docs/INTEGRATIONS.md`.
@@ -82,7 +83,7 @@ organism water sub-billing --task "Read your seed wall and write a handshake wal
 organism wall list --to steward-ops
 ```
 
-Use another pipe for one run with `--pipe codex` (or `gemini`, `antigravity`, `open`, `open:<endpoint>`); set a
+Use another pipe for one run with `--pipe codex` (or `gemini`, `antigravity`, `grok`, `open`, `open:<endpoint>`); set a
 member's default pipe in `.organism/registry.json` (`"pipe"`). Logs: `logs/<member>-<time>.jsonl`.
 
 ## 6. Keep it alive

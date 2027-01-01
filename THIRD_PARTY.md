@@ -11,6 +11,8 @@ You install these yourself, under their own licences and terms, and only the one
 | Codex CLI (`codex`) | codex pipe | OpenAI (Apache-2.0 CLI; service terms apply) |
 | Gemini CLI (`gemini`) | gemini pipe | Google (Apache-2.0 CLI; service terms apply) |
 | Antigravity CLI (`agy`) | antigravity pipe | Google |
+| Grok Build (`grok`) | grok pipe | xAI (Apache-2.0 CLI; service terms apply) |
+| bubblewrap (`bwrap`) | sandbox of the grok pipe on Linux | LGPL-2.0-or-later (run as a separate program, not linked) |
 | OpenCode (`opencode`) | open pipe | MIT |
 | llama.cpp (`llama-server`) | optional local model for the open pipe | MIT |
 | cloudflared | cloudflare-tunnel integration | Apache-2.0 |

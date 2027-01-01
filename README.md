@@ -1,7 +1,7 @@
 # Seedling
 
 Grow your own AI swarm organism on your own machine: a root, stewards and sub-roots, each a Claude Code, Codex,
-Gemini CLI, Antigravity or OpenCode session with its own charter, memory and channels. The team that maintains this
+Gemini CLI, Antigravity, Grok Build or OpenCode session with its own charter, memory and channels. The team that maintains this
 toolkit runs on the same machinery every day. You get the working infrastructure, the integrations and the reasons
 behind the rules on day one, so you don't have to build them yourself.
 

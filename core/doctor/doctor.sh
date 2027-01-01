@@ -27,6 +27,12 @@ if ROOT="$(org_root 2>/dev/null)"; then :; else ROOT=""; fi
 # same rule as lib/common.sh load_env: a key counts as set when some line gives it a non-empty value (quotes/space trimmed)
 envhas() { [[ -n "$ROOT" && -f "$ROOT/.env" ]] && grep -Eq "^[[:space:]]*(export[[:space:]]+)?$1=[[:space:]]*[\"']?[^[:space:]\"']" "$ROOT/.env"; }
 
+envval() {  # envval NAME [default]: the value of a non-secret setting, environment first (never used for keys)
+  local v="${!1:-}"
+  [[ -n "$v" || -z "$ROOT" || ! -f "$ROOT/.env" ]] || v="$(ORGANISM_ROOT="$ROOT"; load_env; printf '%s' "${!1:-}")"
+  printf '%s' "${v:-${2:-}}"
+}
+
 echo "pipes (installed / logged in; no API calls)"
 pipe_line() {  # name binary auth-description auth-ok
   local name="$1" bin="$2" how="$3" authok="$4"
@@ -43,6 +49,14 @@ pipe_line codex "${CODEX_BIN:-codex}" "~/.codex/auth.json (printenv OPENAI_API_K
 a=0; envhas GEMINI_API_KEY || [[ -n "${GEMINI_API_KEY:-}" ]] && a=1
 pipe_line gemini "${GEMINI_BIN:-gemini}" "GEMINI_API_KEY in .env" $a
 pipe_line antigravity "${AGY_BIN:-agy}" "GEMINI_API_KEY in .env (AGY_AUTH=apikey) or a signed-in account" $a
+a=0; envhas XAI_API_KEY || [[ -n "${XAI_API_KEY:-}" ]] && a=1
+[[ "$(envval GROK_AUTH)" == account ]] && { a=0; [[ -s "${GROK_HOME:-$HOME/.grok}/auth.json" ]] && a=1; }
+pipe_line grok "$(envval GROK_BIN grok)" "XAI_API_KEY in .env, or GROK_AUTH=account after grok login" $a
+if command -v "$(envval GROK_BIN grok)" >/dev/null 2>&1; then
+  # shellcheck source=../../lib/pipes/grok.sh
+  source "$KIT/lib/pipes/grok.sh"; box="$(envval GROK_SANDBOX)"
+  why="$(GROK_SANDBOX="$box" check_grok "${ROOT:-/}")" && ok "grok: sandbox ${box:-organism}" || warn "grok: $why"
+fi
 a=1; pipe_line open "${OPENCODE_BIN:-opencode}" "endpoint from lib/pipes/open_endpoints.json (check: organism water <id> --pipe open --dry-run)" $a
 
 echo "organism"

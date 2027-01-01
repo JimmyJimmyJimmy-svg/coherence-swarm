@@ -3,7 +3,7 @@
 organism restore <archive> --into DIR [--passphrase-file F]
 
 backup   writes DIR/organism-<name>-<utc_stamp>.tar.gz (or .tar.gz.gpg) plus a .json sidecar {sha256, encrypted,
-         includes_secrets, ...}. Left out always: logs/, .organism/run/, .git/. Without --passphrase-file the keys
+         includes_secrets, ...}. Left out always: logs/, .organism/run/, .organism/grok/, .git/. Without --passphrase-file the keys
          (.env, .organism/urgent_hmac.key) are LEFT OUT and the archive is plain; with it they are included and the
          archive is encrypted with `gpg --symmetric` (AES256; gpg must be installed). --keep N deletes this organism's
          older archives in DIR beyond the newest N (default: keep all). DIR is any directory you choose (an external
@@ -46,7 +46,7 @@ def _sha(p: Path) -> str:
 
 def _include(rel: str, with_secrets: bool) -> bool:
     parts = rel.split("/")
-    if parts[0] in EXCLUDE_DIRS or rel.startswith(".organism/run"):
+    if parts[0] in EXCLUDE_DIRS or rel.startswith((".organism/run", ".organism/grok")):
         return False
     if not with_secrets and (rel in SECRETS or parts[-1].startswith(".env")):
         return False
