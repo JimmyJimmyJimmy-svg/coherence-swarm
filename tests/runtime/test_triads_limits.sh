@@ -26,9 +26,18 @@ organism triad compare slow >/dev/null; check "unless you do not want to" ends s
 check "then that one is stopped" bash -c "[[ \"\$(organism status slow-a)\" == *live=-* ]]"
 play long <<<'{"a":[{"sleep":30}],"b":[{"sleep":30}],"c":[{"sleep":30}],"compare":[{}]}'
 organism triad open long "${Q[@]}" "${CCG[@]}" >/dev/null; sleep 1
+organism spend limit --month 1000 >/dev/null     # a step is a timer: without a monthly limit it starts nobody
 ORGANISM_TRIAD_MAX_MIN=0.01 organism triad step long >/dev/null
 check "a session that takes too long is stopped and tried again" is long '.laps[0].scouts.a | .tries == 2 and .state == "out" and .why == ""'
 organism triad close long >/dev/null
 check "closing one that is out stops it" bash -c "sleep 0.5; [[ \"\$(organism status long-b)\" == *live=-* ]] && jq -e '.outcome == \"stopped\"' triads/long/triad.json"
 check "nothing is left running" bash -c "sleep 0.5; [[ -z \"\$(organism registry list >/dev/null; python3 -B '$T_KIT/core/registry/sessions.py' alive)\" ]]"
+# a triad the owner opened is not watched when cron or the end of a session moves it on: those starts are unattended
+play away <<<'{"a":[{"findings":[["A laundry cleans a tent cheaply","file"]]}],"b":[{"findings":[["Tents are stolen","file"]]}],"c":[{"findings":[["x","file"]]}],"compare":[{}]}'
+ORGANISM_MAX_SESSIONS=0 organism triad open away "${Q[@]}" "${CCG[@]}" >/dev/null 2>&1
+check "opened with no room: nobody is out" is away '[.laps[0].scouts[] | select(.state == "out")] | length == 0'
+STUB_RUN="printenv ORGANISM_UNATTENDED >> $T_TMP/away.env" organism triad step away >/dev/null
+for _ in $(seq 50); do [[ -s "$T_TMP/away.env" ]] && break; sleep 0.1; done
+check "a lap started by a step is unattended" bash -c "grep -qx 1 $T_TMP/away.env && ! grep -qx 0 $T_TMP/away.env"
+organism triad close away >/dev/null
 done_t

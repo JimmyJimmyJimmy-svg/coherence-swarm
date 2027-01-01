@@ -206,7 +206,9 @@ a model that hides what it does.
 
 **Cost.** Four sessions a lap, or more when one has to be repeated (three tries each). `--budget` holds for the whole triad and
 over all its laps; `organism spend limit --triad N` sets one for each triad that has none. A pipe that does not say what it
-costs needs a price first: with a budget or a limit set, the triad does not open without one. Scouts take turns when there is no room for all three, and each session has 90 minutes
+costs needs a price first: with a budget or a limit set, the triad does not open without one. What `organism triad step`
+starts (cron, or the end of a session, moving the triad on) counts as unattended even when you opened the triad, so
+like any timer it waits for a monthly limit. Scouts take turns when there is no room for all three, and each session has 90 minutes
 (`ORGANISM_TRIAD_MAX_MIN`).
 
 It goes on by itself after every session; cron looks every five minutes after the ones that had to wait. Everything is in
