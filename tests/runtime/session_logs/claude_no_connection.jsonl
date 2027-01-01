@@ -1,0 +1,4 @@
+{"type": "system", "subtype": "init", "session_id": "session-1", "model": "claude-model", "apiKeySource": "ANTHROPIC_API_KEY"}
+{"type": "system", "subtype": "api_retry", "attempt": 1, "max_retries": 1, "error_status": null, "error": "unknown"}
+{"type": "assistant", "message": {"id": "msg_1", "model": "<synthetic>", "role": "assistant", "content": [{"type": "text", "text": "API Error: Connection refused \u2014 a firewall or proxy may be blocking it (ECONNREFUSED)"}], "usage": {"input_tokens": 0, "output_tokens": 0}}, "error": "server_error"}
+{"type": "result", "subtype": "success", "is_error": true, "api_error_status": null, "terminal_reason": "api_error", "total_cost_usd": 0, "modelUsage": {}, "result": "API Error: Connection refused \u2014 a firewall or proxy may be blocking it (ECONNREFUSED)"}

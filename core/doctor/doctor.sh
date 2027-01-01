@@ -84,6 +84,16 @@ else
     [[ -z "$why" ]] && ok "monthly spend limit set" || warn "$why"
     [[ -z "$unk" ]] || warn "cost not known for sessions on: $unk (organism spend price <pipe> --in N --out N)"
   fi
+  al="$($PY "$KIT/core/alerts/alert.py" list --json 2>/dev/null)"
+  if [[ -z "$al" ]]; then fail "organism alert list does not answer"
+  else
+    mapfile -t news < <(jq -r '.[] | select(.level != "quiet") | .title' <<<"$al")
+    ((${#news[@]})) || ok "no alert needs you"
+    for n in "${news[@]}"; do warn "$n (organism alert list)"; done
+    ch="$($PY "$KIT/core/alerts/alert.py" channel)"
+    [[ -n "$ch" ]] && ok "alerts are sent to you ($ch)" \
+      || warn "alerts are not sent anywhere: set up Telegram or ORGANISM_ALERT_CMD, then organism alert test"
+  fi
   grep -q 'REPLACE ME' "$ROOT/CLAUDE.md" 2>/dev/null && warn "root binder not written yet (edit CLAUDE.md and the registry binder)" || ok "root binder set"
   unc="$(jq -r '[.members[] | select(.kind != "root" and .status == "ACTIVE" and (.certification == null))] | map(.id) | join(",")' "$ROOT/.organism/registry.json")"
   [[ -z "$unc" ]] && ok "every member certified" || warn "uncertified members: $unc (organism speciate certify request ...)"

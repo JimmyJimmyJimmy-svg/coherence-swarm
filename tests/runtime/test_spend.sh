@@ -68,7 +68,7 @@ organism spend settle >/dev/null; check "and only one" test "$(wc -l < $LEDGER)"
 export ANTHROPIC_API_KEY=test-only
 STUB_SLEEP=60 organism water sub-billing --task t >/dev/null
 f="$(ls .organism/run/spend/*.json)"; check "what is held is on file while it runs" test "$(jq -c '[.hold, .hold_from]' "$f")" = '[0.0146,"history"]'
-pid="$(jq .pid "$f")"; log="$(jq -r .log "$f")"; pkill -KILL -f "spend.py watch $PWD/" ; cp "$L/claude_cut.jsonl" "$log"; kill -KILL -- "-$pid"; sleep 0.3
+pid="$(jq .pid "$f")"; log="$(jq -r .log "$f")"; pkill -KILL -f "meter.py $PWD/" ; cp "$L/claude_cut.jsonl" "$log"; kill -KILL -- "-$pid"; sleep 0.3
 check "the record waits" test -e "$f"
 out="$(organism spend settle)"; check "settle closes it" contains "$out" "1 session(s) closed"
 shows "cut short: at least what was held counts" '["estimated",0.0146,true]' '[.source, .cost, .cut]'

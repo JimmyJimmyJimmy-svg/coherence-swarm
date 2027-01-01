@@ -17,7 +17,9 @@ Limits (.organism/spend/settings.json). Only the owner sets them: the command re
   month      75%: members open no new loops. 90%: members and timers start work only for an open request. 100%: only
              root starts, and only when the owner starts it.
   day, member (with everything under it)   nothing that is billed starts once it is used up.
-  session    passed to Claude Code as its own cap. The other programs have none.
+  session    Claude Code gets it as its own cap; the others are stopped by the meter.
+  Sessions that are running when a limit is used up are asked to save and hand over, and stopped three minutes later
+  (core/spend/meter.py). Work on a plan or on your own model goes on, and so does root when you started it.
   No monthly limit: what the owner starts runs, and so does what that starts. Timers and wake-ups wait.
   0 is a limit too: nothing that is billed starts, plans and local models do.
 Each start holds back its likely cost first (the dearest of the member's last five, or the usual one for its program),
@@ -37,7 +39,7 @@ import os
 import sys
 import time
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -53,6 +55,7 @@ import sessions  # noqa: E402
 CONSERVE, WIND_DOWN = 0.75, 0.90      # the phases of templates/OPERATING_CYCLE.md, measured in money
 FIRST_HOLD = 1.0                      # CONVENTION: held for a pipe that has no history yet
 COUNTED = ("reported", "estimated")
+LIVE = ("claude", "grok", "open")     # these print tokens as they go; the others only at the end
 NO_LIMIT, CHANGED = "spend-no-limit", "spend-settings-changed"   # keys of the surprises filed here
 
 
@@ -97,6 +100,17 @@ def held(root: Path) -> list[dict]:
     return [{**r, "file": f} for f, r in found if isinstance(r, dict)]
 
 
+def note(root: Path, f: Path, **what) -> dict | None:
+    """Add to a running session's record, unless it has been closed meanwhile."""
+    with _locked(root):
+        rec = pil.read_json(f)
+        if isinstance(rec, dict):
+            rec.update(what)
+            pil.write_json(f, rec)
+            return rec
+    return None
+
+
 def _sum_of(s: dict) -> str:
     return hashlib.sha256(json.dumps({k: v for k, v in s.items() if k != "check"}, sort_keys=True).encode()).hexdigest()
 
@@ -134,6 +148,17 @@ def estimate(models: dict, pipe: str, prices: dict) -> float | None:
     return total if models else None
 
 
+def weighed(t: dict) -> float:
+    """Tokens in units of one plain input token. CONVENTION: cached 0.1, written to the cache 1.25, output 5. Only used
+    to compare a running session with finished ones on the same pipe, never to price one."""
+    return max(t["in"] - t["cached"] - t["written"], 0) + 0.1 * t["cached"] + 1.25 * t["written"] + 5 * t["out"]
+
+
+def minutes(since: str | None, until: datetime | None = None) -> float:
+    t = pil.parse_ts(since) if since else None
+    return max(((until or datetime.now(timezone.utc)) - t).total_seconds() / 60, 0.1) if t else 0.1
+
+
 def cost_of(line: dict, prices: dict) -> float | None:
     """What a ledger line adds to the total; None = not known. A price set later counts for it too."""
     if line.get("source") == "unknown":
@@ -153,7 +178,7 @@ def _line(root: Path, rec: dict, prices: dict) -> dict:
     elif billed == "plan":
         source = "plan"
     elif cost is None or not r["done"]:
-        known = [c for c in (cost, estimate(models, rec["pipe"], prices)) if c is not None]
+        known = [c for c in (cost, estimate(models, rec["pipe"], prices), rec.get("spent")) if c is not None]
         if not r["done"] and rec.get("hold_from") == "history":
             known.append(rec["hold"])
         cost, source = (max(known), "estimated") if known else (None, "unknown")
@@ -169,8 +194,11 @@ def _line(root: Path, rec: dict, prices: dict) -> dict:
             "cut": r["worked"] and not r["done"], "session": r["session"], "log": rec["log"]}
     if source == "unknown":
         line["models"] = models       # so that a price set later can still be applied
-    if r["plan"]:
-        line["plan"] = r["plan"]
+    line.update({k: r[k] for k in ("plan", "plan_until") if r[k]})
+    if why := rec.get("stopped") or (rec.get("cap_of") if r["capped"] else None):
+        line["stopped"] = why                     # the limit it was stopped for
+    elif r["trouble"]:
+        line["trouble"] = r["trouble"]
     return line
 
 
@@ -188,11 +216,21 @@ def close(root: Path, f: Path) -> dict | None:
         line = _line(root, rec, settings(root)["prices"])
         _write(root, line)
         f.unlink()
+        f.with_suffix(".lock").unlink(missing_ok=True)
         return line
 
 
 def settle(root: Path, past: bool = False) -> list[dict]:
-    done = [close(root, r["file"]) for r in held(root) if not sessions.is_alive(r)]
+    running = held(root)
+    done = [close(root, r["file"]) for r in running if not sessions.is_alive(r)]
+    if not sessions.blind() and not os.environ.get("ORGANISM_STARTER"):     # (inside a sandbox a meter could not stop anything)
+        import meter
+        for r in running:
+            if sessions.is_alive(r) and not meter.running(r["file"]):
+                meter.start(r["file"])
+        for lock in _open_dir(root).glob("*.lock"):
+            if not lock.with_suffix(".json").exists():
+                lock.unlink(missing_ok=True)
     if past:
         seen = {x.get("log") for x in ledger(root)} | {r["log"] for r in held(root)}
         live = {e.get("log") for e in sessions.alive(root)}
@@ -294,18 +332,24 @@ class Book:
                    if x["ts"].startswith(since) and (who is None or x["member"] in who))
 
     def holding(self, who: set | None = None) -> float:
-        return sum(r.get("hold") or 0 for r in self.held if who is None or r["member"] in who)
+        return sum(max(r.get("hold") or 0, r.get("spent") or 0) for r in self.held if who is None or r["member"] in who)
+
+    def running(self, who: set | None = None) -> float:
+        """What the running sessions have cost by now, as far as their meters can tell."""
+        return sum(r.get("spent") or 0 for r in self.held if who is None or r["member"] in who)
 
     def scopes(self, mid: str | None = None) -> list[dict]:
         """Every limit that is set (or only those that hold for one member)."""
         lim, out = self.set["limits"], []
         for name, since in (("month", self.month), ("day", self.day)):
             if name in lim:
-                out.append({"scope": name, "limit": lim[name], "used": self.used(since), "held": self.holding()})
+                out.append({"scope": name, "limit": lim[name], "used": self.used(since), "held": self.holding(),
+                            "running": self.running()})
         for m, n in sorted((lim.get("members") or {}).items()):
             b = self.branch(m)
             if mid is None or mid in b:
-                out.append({"scope": m, "limit": n, "used": self.used(who=b), "held": self.holding(b)})
+                out.append({"scope": m, "limit": n, "used": self.used(who=b), "held": self.holding(b),
+                            "running": self.running(b)})
         for s in out:
             s["left"] = round(s["limit"] - s["used"] - s["held"], 6)
         return out
@@ -323,6 +367,60 @@ class Book:
             return FIRST_HOLD, "first"
         return round(max(mine) if mine else all_[len(all_) // 2], 6), "history"
 
+    def rate(self, pipe: str, size) -> float | None:
+        """Dollars for one unit of size(line), from the last five finished sessions on this pipe."""
+        known = [(c, n) for x in self.all if x["pipe"] == pipe and not x.get("cut")
+                 and (c := cost_of(x, self.set["prices"])) and (n := size(x)) > 0][-5:]
+        return sum(c for c, _ in known) / sum(n for _, n in known) if known else None
+
+    def so_far(self, rec: dict, r: dict) -> tuple[float | None, str]:
+        """What a running session has cost by now, None = no way to tell, and what that is counted by. r: its log, read."""
+        pipe, prices = rec["pipe"], self.set["prices"]
+        if rec.get("billing") == "local" or (r["billed"] or rec.get("billing")) == "plan":
+            return 0.0, "plan"
+        if r["tokens"]:
+            if r["done"] and r["cost"] is not None:
+                return r["cost"], "reported"
+            models = {(m or rec.get("model") or pipe): t for m, t in r["tokens"].items()}
+            cost = estimate(models, pipe, prices)
+            if cost is None and (per := self.rate(pipe, lambda x: weighed(x["tokens"]))):
+                cost = per * sum(map(weighed, models.values()))
+            known = [c for c in (cost, r["cost"]) if c is not None]
+            return (max(known) if known else None), "tokens"
+        if pipe.split(":")[0] in LIVE:
+            return 0.0, "tokens"
+        if r["trouble"]:                          # it waits for its service: time costs nothing then
+            return rec.get("spent"), "time"
+        per = self.rate(pipe, lambda x: minutes(x.get("started_at"), pil.parse_ts(x["ts"])))
+        return (per * minutes(rec.get("started_at")) if per else None), "time"
+
+    def over(self, rec: dict) -> dict | None:
+        """The limit that is used up under a running session. Only what is spent counts here, not what is held back."""
+        if rec.get("counted_by") == "plan" or (rec.get("billing") in ("plan", "local") and not rec.get("spent")):
+            return None
+        own, n = rec.get("spent") or 0, self.set["limits"].get("session")
+        if n is not None and own and own >= n:
+            return {"scope": "session", "limit": n, "used": 0, "running": own}
+        if rec.get("talk"):
+            return None
+        return next((s for s in self.scopes(rec["member"]) if s["used"] + s["running"] >= s["limit"]), None)
+
+    def pace(self) -> dict | None:
+        """Dollars a day over the last seven days, and the day on which the month's limit is reached. None before there
+        are two days to go by."""
+        now = datetime.now(timezone.utc)
+        first = min((t for x in self.all if (t := pil.parse_ts(x["ts"]))), default=now)
+        days = min((now - first).total_seconds() / 86400, 7)
+        if days < 2:
+            return None
+        since = (now - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        a_day = (sum(cost_of(x, self.set["prices"]) or 0 for x in self.all if x["ts"] >= since) + self.running()) / days
+        end = (now.replace(day=1) + timedelta(days=32)).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        gone, n = self.used() + self.running(), self.set["limits"].get("month")
+        out = now + timedelta(days=max(n - gone, 0) / a_day) if n and a_day else None
+        return {"a_day": round(a_day, 6), "by_month_end": round(gone + a_day * (end - now).total_seconds() / 86400, 6),
+                "runs_out_on": out.strftime("%Y-%m-%d") if out and out < end else None}
+
     def unpriced(self, pipe: str) -> bool:
         """The last finished session on this pipe did not say what it cost, and there is still no price for it."""
         last = next((x for x in reversed(self.all) if x["pipe"] == pipe and not x.get("cut")
@@ -335,7 +433,8 @@ def money(n: float) -> str:
 
 
 def _name(scope: str) -> str:
-    return {"month": "this month's limit", "day": "today's limit"}.get(scope, f"the limit of {scope}")
+    return {"month": "this month's limit", "day": "today's limit", "session": "the limit for one session"}.get(
+        scope, f"the limit of {scope}")
 
 
 def _raise(scope: str) -> str:
@@ -353,7 +452,9 @@ def timers_wait(s: dict) -> str:
 
 
 def gate(root: Path, member: str, pipe: str, model: str, url: str, request: str, resume: str, dry: bool) -> dict:
-    """May this session start? {"why": "" or the reason, "hold", "hold_from", "cap", "billing", "unattended"}"""
+    """May this session start? {"why": "" or the reason, "hold", "hold_from", "cap", "cap_of", "billing", "unattended",
+    "talk"}
+    talk: the owner talks to root, which no limit for the month or the day refuses or stops."""
     if not dry:
         settle(root)
     b = Book(root)
@@ -365,7 +466,10 @@ def gate(root: Path, member: str, pipe: str, model: str, url: str, request: str,
     away, pays = unattended(), billing(root, pipe, url, model)
     billed = pays not in ("plan", "local")
     hold, source = b.likely(member, pipe) if billed else (0.0, "history")
-    out = {"why": "", "hold": hold, "hold_from": source, "cap": None, "billing": pays, "unattended": away}
+    owner = not away and not os.environ.get("ORGANISM_MEMBER")
+    talk = owner and reg.must_get(b.registry, member)["kind"] == "root"
+    out = {"why": "", "hold": hold, "hold_from": source, "cap": None, "cap_of": "-", "billing": pays, "unattended": away,
+           "talk": talk}
     if away and (why := timers_wait(b.set)):
         return {**out, "why": why}
     if not billed:
@@ -376,8 +480,6 @@ def gate(root: Path, member: str, pipe: str, model: str, url: str, request: str,
     if away and b.unpriced(pipe):
         return {**out, "why": f"{pipe} does not say what a session costs, so no limit can hold it, and nobody is here to "
                               f"watch. Set a price: organism spend price {pipe} --in N --out N"}
-    owner = not away and not os.environ.get("ORGANISM_MEMBER")
-    talk = owner and reg.must_get(b.registry, member)["kind"] == "root"     # the owner can always reach root
     scopes = b.scopes(member)
     for s in () if talk else scopes:
         taken = f"{money(s['used'])} used" + (f" and {money(s['held'])} held for running sessions" if s["held"] else "")
@@ -390,8 +492,10 @@ def gate(root: Path, member: str, pipe: str, model: str, url: str, request: str,
     if b.share() >= WIND_DOWN and not owner and not resume and not _is_open(root, request):
         return {**out, "why": f"{b.share():.0%} of this month's limit is used: only work for an open request starts now, "
                               "so that it can be finished (--request ID)"}
-    bounds = [s["left"] for s in scopes if s["left"] > 0] + ([session] if session is not None else [])
-    out["cap"] = max(round(min(bounds), 2), 0.01) if bounds else None
+    bounds = [(s["left"], s["scope"]) for s in scopes if s["left"] > 0] + ([(session, "session")] if session is not None else [])
+    if bounds:
+        n, out["cap_of"] = min(bounds)
+        out["cap"] = max(round(n, 2), 0.01)
     return out
 
 
@@ -401,9 +505,17 @@ def _is_open(root: Path, request: str) -> bool:
     return bool(p) and (pil.read_json(p) or {}).get("status") not in rq.FINISHED
 
 
-def phase_note(root: Path) -> str:
-    """One sentence for a session's prompt once three quarters of the month are used, else ''."""
-    share = Book(root).share()
+def phase_note(root: Path, member: str = "") -> str:
+    """One sentence for a session's prompt once three quarters of the month are used, else ''. And, for a member whose last
+    session was stopped for a limit, that it was: it may have left something half done."""
+    b = Book(root)
+    last = next((x for x in reversed(b.all) if x["member"] == member), {})
+    cut = (f" Your last session was stopped because {_name(last['stopped'])} was used up, maybe in the middle of something. "
+           f"Check what it left before you go on ({last['log']}).") if last.get("stopped") else ""
+    return (_phase(b.share()) + cut).strip()
+
+
+def _phase(share: float) -> str:
     if share >= WIND_DOWN:
         return (f"{share:.0%} of this month's money is used. Start nothing new: finish what is open, save it, write "
                 "HANDOFF.md.")
@@ -433,12 +545,13 @@ def report(root: Path) -> dict:
                 e["used"] = round(e["used"] + (c or 0), 6)
                 e["unknown"] += c is None
     return {"generated_at": oc.utc_now(), "currency": "USD", "month": b.month, "used": round(b.used(), 6),
-            "today": round(b.used(b.day), 6), "held": round(b.holding(), 6), "share": round(b.share(), 4),
+            "today": round(b.used(b.day), 6), "held": round(b.holding(), 6), "so_far": round(b.running(), 6),
+            "share": round(b.share(), 4), "pace": b.pace(),
             "limits": b.scopes(), "session_limit": b.set["limits"].get("session"), "timers_wait": timers_wait(b.set),
             "unknown": sum(p["unknown"] for p in pipes.values()), "by_member": people, "by_pipe": pipes,
             "by_request": requests, "prices": prices,
-            "running": [{k: r.get(k) for k in ("member", "pipe", "request", "started_at", "hold", "billing", "log")}
-                        for r in b.held]}
+            "running": [{k: r.get(k) for k in ("member", "pipe", "request", "started_at", "hold", "billing", "log", "spent",
+                                                   "counted_by", "asked_at", "stops_at", "stopping_for")} for r in b.held]}
 
 
 def _print(d: dict) -> None:
@@ -447,13 +560,20 @@ def _print(d: dict) -> None:
     def row(name, used, s):
         of = f" of {money(s['limit'])}" + (f"  {used / s['limit']:.0%}" if s["limit"] else "") if s else ""
         print(f"{name:<20} {money(used)}{of}")
-    row(datetime.strptime(d["month"], "%Y-%m").strftime("%B %Y"), d["used"], lim.get("month"))
-    row("today", d["today"], lim.get("day"))
+    row(datetime.strptime(d["month"], "%Y-%m").strftime("%B %Y"), d["used"] + d["so_far"], lim.get("month"))
+    row("today", d["today"] + d["so_far"], lim.get("day"))
     for s in d["limits"]:
         if s["scope"] not in ("month", "day"):
-            row(s["scope"], s["used"], s)
+            row(s["scope"], s["used"] + s["running"], s)
     if d["running"]:
-        print(f"{'running':<20} {len(d['running'])}, {money(d['held'])} held back for them")
+        print(f"{'running':<20} {len(d['running'])}, {money(d['so_far'])} of that so far, {money(d['held'])} held back for them")
+    for x in d["running"]:
+        if x.get("stops_at"):
+            print(f"{'':<20} {x['member']} is saving its work and stops at {x['stops_at'][11:16]} UTC")
+    if p := d["pace"]:
+        day = p["runs_out_on"] and datetime.strptime(p["runs_out_on"], "%Y-%m-%d").strftime("%-d %B")
+        print(f"{'at this pace':<20} " + (f"the limit is reached on {day}" if day
+                                          else f"{money(p['by_month_end'])} by the end of the month"))
     for title, rows in (("by member", d["by_member"]), ("by pipe", d["by_pipe"])):
         if rows:
             print(f"\n{title}")
@@ -529,7 +649,7 @@ def main(argv: list[str]) -> int:
         lim = s["limits"]
         for k in ("month", "day", "session"):
             print(f"{k:<20} {money(lim[k]) if k in lim else 'no limit'}"
-                  + ("   (held by Claude Code only)" if k == "session" and k in lim else ""))
+                  + ("   (Codex and Gemini: by time)" if k == "session" and k in lim else ""))
         for k, v in (lim.get("members") or {}).items():
             print(f"{k:<20} {money(v)}")
         if why := timers_wait(settings(root)):
@@ -566,25 +686,19 @@ def main(argv: list[str]) -> int:
     # used by core/water/water.sh
     if cmd == "gate" and len(rest) == 7:
         g = gate(root, *rest[:6], dry=rest[6] == "1")
-        print(f"{g['hold']} {g['hold_from']} {g['cap'] or '-'} {g['billing']} {int(g['unattended'])}")
+        print(f"{g['hold']} {g['hold_from']} {g['cap'] or '-'} {g['billing']} {int(g['unattended'])} "
+              f"{int(g['talk'])} {g['cap_of']}")
         if g["why"]:
             oc.die(g["why"], 5)
         return 0
-    if cmd == "open" and len(rest) == 9:
-        mid, pid, pipe, model, request, log, hold, source, pays = rest
+    if cmd == "open" and len(rest) == 12:
+        mid, pid, pipe, model, request, log, hold, source, pays, cap, talk, cap_of = rest
         f = _open_dir(root) / f"{Path(log).stem}.json"
         pil.write_json(f, {"member": mid, "pid": int(pid), "proc_start": sessions.proc_start(int(pid)), "pipe": pipe,
                            "model": model or None, "request": request or None, "log": f"logs/{Path(log).name}",
-                           "started_at": oc.utc_now(), "hold": float(hold), "hold_from": source, "billing": pays})
+                           "started_at": oc.utc_now(), "hold": float(hold), "hold_from": source, "billing": pays,
+                           "cap": None if cap == "-" else float(cap), "cap_of": cap_of, "talk": talk == "1"})
         print(f)
-        return 0
-    if cmd == "watch" and len(rest) == 1:     # beside a background session: write its line when it ends
-        f = Path(rest[0])
-        rec = pil.read_json(f)
-        while f.exists() and rec and sessions.is_alive(rec):
-            time.sleep(1)
-        if f.exists():
-            close(root, f)
         return 0
     if cmd == "close" and len(rest) == 1:
         x = close(root, Path(rest[0])) or next((x for x in reversed(ledger(root)) if Path(x["log"]).stem == Path(rest[0]).stem), None)
@@ -592,6 +706,8 @@ def main(argv: list[str]) -> int:
             print("  cost: " + {"unknown": "not known (organism spend price)", "plan": "part of your plan", "none": "nothing, the "
                                 "model never answered", "local": "nothing, your own model"}.get(x["source"])
                   if x["source"] not in COUNTED else f"  cost: {money(x['cost'])} {x['source']}")
+            if x.get("stopped"):
+                print(f"  stopped: {_name(x['stopped'])} is used up")
         return 0
     print(__doc__, file=sys.stderr)
     return 2

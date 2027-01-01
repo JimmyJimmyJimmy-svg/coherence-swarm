@@ -116,10 +116,10 @@ case "$BASE" in
 esac
 
 SPEND="$KIT/core/spend/spend.py"
-spend_gate() {  # may it start, and with what held back? Sets HOLD HOLD_FROM CAP BILLING AWAY; the reason goes to stderr
+spend_gate() {  # may it start, and with what held back? Sets HOLD HOLD_FROM CAP BILLING AWAY TALK CAP_OF; the reason goes to stderr
   local out rc=0
   out="$($PY "$SPEND" gate "$MEMBER" "$PIPE" "$DISPATCH_MODEL" "$DISPATCH_URL" "$REQUEST" "$RESUME" "$DRY")" || rc=$?
-  read -r HOLD HOLD_FROM CAP BILLING AWAY <<<"$out" || true
+  read -r HOLD HOLD_FROM CAP BILLING AWAY TALK CAP_OF <<<"$out" || true
   [[ "$BASE" != claude || "${CAP:--}" == - ]] || DISPATCH_CMD+=(--max-budget-usd "$CAP")
   return $rc
 }
@@ -196,8 +196,8 @@ PID=$!
 if [[ -n "$STARTER" ]]; then setsid nohup $PY "$HERE/starter.py" serve "$STARTER" "$PID" >/dev/null 2>&1 </dev/null 9>&- & fi
 $PY "$SESS" register "$MEMBER" "$PID" "$PIPE" "$LOG" "$REQUEST"
 audit launched "$PID"
-METER="$($PY "$SPEND" open "$MEMBER" "$PID" "$PIPE" "$DISPATCH_MODEL" "$REQUEST" "$LOG" "$HOLD" "$HOLD_FROM" "$BILLING")" || METER=""
-if [[ -n "$METER" ]]; then setsid nohup $PY "$SPEND" watch "$METER" >/dev/null 2>&1 </dev/null 9>&- & fi
+METER="$($PY "$SPEND" open "$MEMBER" "$PID" "$PIPE" "$DISPATCH_MODEL" "$REQUEST" "$LOG" "$HOLD" "$HOLD_FROM" "$BILLING" "${CAP:--}" "${TALK:-0}" "${CAP_OF:--}")" || METER=""
+if [[ -n "$METER" ]]; then setsid nohup $PY "$KIT/core/spend/meter.py" "$METER" >/dev/null 2>&1 </dev/null 9>&- & fi
 flock -u 9; exec 9>&-
 echo "WATERING $MEMBER pipe=$PIPE pid=$PID"
 echo "  log: $LOG"

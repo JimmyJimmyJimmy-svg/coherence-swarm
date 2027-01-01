@@ -8,13 +8,14 @@
 #   */15  refresh the four dashboards          hourly  archive changed CANON.md files
 #   hourly rules check (stale copies -> a surprise)   hourly  wall check (missing anti_binder -> a surprise)
 #   hourly wake idle members (dry run unless ORGANISM_WAKE_APPLY=1)
+#   */5   alerts: send what is new, clear what is no longer true (the meter beside each session does it too)
 #   */10  host watchdog (memory, disk)          every 6h drift sensor        daily 03:17 prune old walls
 set -euo pipefail
 HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 # shellcheck source=../../lib/common.sh
 source "$HERE/../../lib/common.sh"
 
-usage() { sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 cmd="${1:-}"; [[ $# -gt 0 ]] && shift
 [[ -z "$cmd" || "$cmd" == -h || "$cmd" == --help ]] && { usage; [[ -z "$cmd" ]] && exit 2; exit 0; }
 ROOT="$(org_root)"
@@ -30,6 +31,7 @@ block() {
 11 * * * *   $pre $q_bin rules check >/dev/null 2>&1 || { $pre $q_bin surprise file --originator root --key rules-drift --urgency elevated --direction "rule copies are stale (organism rules check)" --anti-binder "ignore stale rule copies" >>$logf 2>&1; }
 13 * * * *   $pre $q_bin wall check >/dev/null 2>&1 || { $pre $q_bin surprise file --originator root --key wall-malformed --urgency routine --direction "walls missing anti_binder or citations (organism wall check)" --anti-binder "let malformed walls stand" >>$logf 2>&1; }
 23 * * * *   $pre $q_bin wake \$( [ "\${ORGANISM_WAKE_APPLY:-0}" = 1 ] && echo --apply ) >>$logf 2>&1
+*/5 * * * *  $pre $q_bin alert check >>$logf 2>&1
 */10 * * * * $pre $q_bin sensors host >>$logf 2>&1
 41 */6 * * * $pre $q_bin sensors drift >>$logf 2>&1
 17 3 * * *   $pre $q_bin prune >>$logf 2>&1

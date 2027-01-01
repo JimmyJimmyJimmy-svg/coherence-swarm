@@ -13,7 +13,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 KIT = HERE.parents[1]
-sys.path[:0] = [str(KIT / "lib"), str(KIT / "core" / "registry"), str(KIT / "core" / "pillars"),
+sys.path[:0] = [str(KIT / "lib"), str(KIT / "core" / "registry"), str(KIT / "core" / "pillars"), str(KIT / "core" / "alerts"),
                 str(KIT / "core" / "spend")]
 import organism_common as oc  # noqa: E402
 import reg  # noqa: E402
@@ -38,7 +38,7 @@ def build(root: Path, mid: str, task: str, rules: bool = True, request: str | No
     if (d / ".swarms" / "HANDOFF.md").exists():
         reading.append(d / ".swarms" / "HANDOFF.md")
     reading.append(d / ".swarms" / "state.json")
-    parent, money = m.get("parent") or "owner", spend.phase_note(root)
+    parent, money = m.get("parent") or "owner", spend.phase_note(root, mid)
     lines = [
         f"You are member '{mid}' ({m['kind']}, level {m['level']}) of the organism '{name}'.",
         f"Organism root: {root}   Your directory: {d}   Parent: {parent}",
@@ -57,7 +57,8 @@ def build(root: Path, mid: str, task: str, rules: bool = True, request: str | No
         "- Answering a wall: add --reply-to <file>; the answer stays tied to it and to the owner's request behind it.",
         *(['- The owner asks for something new: organism request open "their words". Give the id it prints to every',
            "  session you start for it (organism water <member> --request <id>). Where it is now: organism request show <id>.",
-           "- What it costs: organism spend show. Only the owner changes a limit or a price: tell them the command."]
+           "- What it costs: organism spend show. Only the owner changes a limit or a price: tell them the command.",
+           "- What the owner should know now: organism alert list." + _alerts(root)]
           if m["kind"] == "root" else []),
         "- Work that goes round (build and check, retry until it passes): organism loop open, then organism loop lap",
         "  after every round with what is still open. Exit 4 = the limit is reached: stop and escalate (organism loop --help).",
@@ -80,6 +81,15 @@ def build(root: Path, mid: str, task: str, rules: bool = True, request: str | No
         task = f"The task is long; read it in full from {tp}"
     lines += ["", "YOUR TASK:", task.rstrip()]
     return "\n".join(lines) + "\n"
+
+
+def _alerts(root: Path) -> str:
+    try:
+        import alert
+        news = [a["title"] for a in alert.now(root) if a["level"] != alert.QUIET]
+    except (Exception, SystemExit):  # noqa: BLE001 — an alert that cannot be worked out must not keep root from starting
+        return ""
+    return f" Now: {'; '.join(news)}." if news else ""
 
 
 def _request_lines(root: Path, rid: str | None) -> list[str]:

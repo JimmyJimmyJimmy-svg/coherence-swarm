@@ -15,6 +15,8 @@ Alerts and yes/no approvals on your phone.
 - `chat-ids`: setup helper that lists chat and user ids your bot has seen (never message text).
 - `smoke`: `getMe`; `--send` sends one test message.
 
+`organism alert` sends through this once it is set up (docs/OPERATIONS.md, Alerts). Check it with `organism alert test`.
+
 Per-member routing: `<organism>/.organism/notify.json`
 ```json
 {"telegram": {"default_chat": "123456789", "members": {"steward-ops": "-1001234567890"}}}

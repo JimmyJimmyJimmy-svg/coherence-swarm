@@ -25,7 +25,8 @@ Track four budgets: money, tokens (context), time, machine resources. The phase 
 | CLOSE | any budget below 5% | final state write, report wall to parent, exit |
 
 Money is measured for you: from 75% of the month's limit on, your prompt says so and `organism loop open` refuses.
-Never change a limit or a price; ask the owner.
+Never change a limit or a price; ask the owner. When a limit is used up you get an URGENT wind-down with the time at which
+your session is stopped: save first, then write HANDOFF.md, then report.
 
 Your parent's phase is your ceiling: you may be tighter, never looser. A `WIND_DOWN` wall or URGENT from the parent
 moves you to WIND_DOWN.

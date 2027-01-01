@@ -122,6 +122,17 @@ for an open request. At 100% only root starts, and only when you start it. A day
 everything under it), stops whatever is billed. Work on a plan or on your own model goes on. Each start first holds back
 its likely cost, so several at once cannot all count on the same last dollars.
 
+**When a limit is used up under running sessions**, a small meter beside each one (`core/spend/meter.py`) acts. It asks
+the session to save and hand over, and stops it three minutes later. Raise the limit in that time and it goes on. The next
+session of that member is told that the last one was stopped, and where its log is. Lowering a limit works the same way,
+so `organism spend limit --month 0` stops everything that is billed. Root goes on when you started it.
+
+The meter knows what a running session costs from the tokens it prints and what such tokens cost in earlier sessions, or
+your price. Codex and Gemini print tokens only at the end, so they are counted by the minute, from what a minute cost
+before; without any history or price nothing can be counted until they end. Claude Code and Grok get the request to save
+through the hook. The others have no hook for it, so they only get the time. Claude Code also has its own cap and ends at
+once when it gets there, so it is asked at nine tenths of that. `ORGANISM_SPEND_GRACE_S` changes the three minutes.
+
 **Timers and wake-ups wait until there is a monthly limit**, so that no bill grows while you are away. What you start
 yourself runs without one. If nothing of yours is billed by use, set `--month 0`: plans and local models run, and nothing
 that is billed does. A timer may not use a pipe whose cost cannot be counted. Cron is recognised; for other timers
@@ -133,12 +144,35 @@ timers and files a surprise. It is a guard, not a vault, because members have a 
 What it does not do:
 
 - It does not see sessions you open yourself, such as Claude Code in a terminal.
-- It does not stop a running session, except that Claude Code gets the session limit, or what is left, as its own cap
-  (and may pass it by one answer). The others can run over until they end.
+- It cannot be exact: a session may go over by what it uses in those three minutes, and what runs is an estimate until
+  the program reports its cost at the end.
 - It counts months and days in UTC and money in US dollars, as the programs report it.
 
 So set a hard limit with each provider as well. `organism spend settle` closes sessions whose end nobody recorded, for
 example after a crash; every start does the same first. `settle --past` also reads logs from before spend was tracked.
+
+## Alerts: what you should know now
+
+```bash
+organism alert list          # what is true now, what needs you first (--json for data)
+organism alert test          # does a message reach you?
+organism alert quiet <key>   # you have decided to leave it: still listed, no longer asking
+```
+
+An alert is worked out from how things stand. So nobody has to close it: it goes away when it is no longer true.
+
+| Level | When | Sent |
+|---|---|---|
+| needs you | the month is spent; the limits were changed past the command | once |
+| once | 75% or 90% of the month; a pipe refuses its key, has no credit left, is used up for now, or does not answer | once, without a sound on Telegram |
+| quiet | a day's or a member's limit is reached; at this pace the month runs out early; a plan is 80% used; a loop costs money and gets no closer; a cost is not known; timers wait for a limit | no |
+
+They go to your Telegram chat once that is set up (`integrations/telegram/SETUP.md`), or to a command of your own:
+`ORGANISM_ALERT_CMD` in `.env`, run with the text as its argument. The meters look again after every session and every
+stop, and cron every five minutes, so a swarm without cron still sends them. What happened is in `logs/alerts.jsonl`.
+
+A pipe's alert ends with the next session that works on it. When a pipe fails the kit does not move its members by
+itself; see Failover between pipes.
 
 ## The four channels
 
@@ -208,7 +242,7 @@ Toolkit maintainers edit `rules/source.json`, then run `organism rules render --
 | doctor | `organism doctor` | everything above plus tools, logins, hooks, rules, stale dashboards, uncertified members |
 
 Thresholds are environment variables named in each command's `--help`; their defaults are conventions to refit.
-Set `ORGANISM_ALERT_CMD` to a command (for example an integration's send script) to be called with host alerts.
+`ORGANISM_ALERT_CMD` in the crontab environment is also called with host alerts (see Alerts).
 Every sensor's own liveness is checked by something else: `doctor` warns when the dashboards or the host watchdog log
 are more than an hour old (rule SW-10).
 
@@ -220,7 +254,7 @@ organism cron install --yes    # merge it into your user crontab (only this orga
 organism cron remove --yes
 ```
 
-Default: dashboards every 15 minutes; archive, rules check, wall check and wake hourly; host watchdog every
+Default: alerts every 5 minutes; dashboards every 15 minutes; archive, rules check, wall check and wake hourly; host watchdog every
 10 minutes; drift every 6 hours; prune daily. Wake only starts sessions when `ORGANISM_WAKE_APPLY=1` is set in the
 crontab environment and a monthly spend limit is set; run it in dry-run mode for a few days first and read
 `logs/wake.jsonl`.

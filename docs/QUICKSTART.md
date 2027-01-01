@@ -94,6 +94,9 @@ organism cron install --yes    # dashboards, archive, rule check, sensors, pruni
 organism spend limit --month 50     # US dollars. Until you set one, timers start no sessions
 ```
 
+`organism alert list` says what you should know now, and `organism alert test` whether that reaches you on Telegram or
+through a command of your own (see "Alerts" in `docs/OPERATIONS.md`).
+
 `organism spend show` says what it has cost. Codex and Gemini report no cost, so give them a price:
 `organism spend price --help`, and "Spend" in `docs/OPERATIONS.md`.
 

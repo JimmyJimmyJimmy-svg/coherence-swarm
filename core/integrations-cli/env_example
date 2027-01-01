@@ -26,6 +26,8 @@ XAI_API_KEY=
 GROK_AUTH=
 # open pipe: name of the OpenAI-compatible endpoint to use (see lib/pipes); empty = the pipe's default
 OPEN_PIPE_ENDPOINT=
+# Optional: a command of your own for alerts, run with the text as its argument; empty = Telegram, if that is set up
+ORGANISM_ALERT_CMD=
 """
 KEY = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$")
 
