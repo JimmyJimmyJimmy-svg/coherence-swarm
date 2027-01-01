@@ -8,8 +8,8 @@
 #   Output: one JSON event per line (--json). One-shot: no session resume.
 build_cmd_codex() {
   local model="$1" prompt="$2" root="$3"
-  DISPATCH_KEYS=()
+  DISPATCH_KEYS=(); DISPATCH_SANDBOXED=1    # members it starts are started outside its sandbox (core/water/starter.py)
   DISPATCH_CMD=("${CODEX_BIN:-codex}" exec --json --skip-git-repo-check -s workspace-write --add-dir "$root")
-  case "$model" in gpt-*|o3*|o4*|codex-*) DISPATCH_CMD+=(-c "model=$model") ;; esac
+  case "$model" in gpt-*|o3*|o4*|codex-*) DISPATCH_CMD+=(-c "model=$model"); DISPATCH_MODEL="$model" ;; esac
   DISPATCH_CMD+=("$prompt")
 }

@@ -1,0 +1,13 @@
+{"type": "usage", "usage": {"input_tokens": 400, "output_tokens": 200, "cache_read_input_tokens": 600, "cache_creation_input_tokens": 0, "reasoning_tokens": 50}}
+{"type": "tool_call", "status": "pending"}
+{"type": "tool_call_update", "status": null}
+{"type": "tool_call_update", "status": "in_progress"}
+{"type": "tool_call_update", "status": "in_progress"}
+{"type": "tool_call_update", "status": "completed"}
+{"type": "usage", "usage": {"input_tokens": 400, "output_tokens": 200, "cache_read_input_tokens": 600, "cache_creation_input_tokens": 0, "reasoning_tokens": 50}}
+{"type": "tool_call", "status": "pending"}
+{"type": "tool_call_update", "status": null}
+{"type": "tool_call_update", "status": "in_progress"}
+{"type": "tool_call_update", "status": "in_progress"}
+{"type": "tool_call_update", "status": "completed"}
+{"type": "end", "stopReason": "cancelled", "sessionId": "session-1", "usage_is_incomplete": true}

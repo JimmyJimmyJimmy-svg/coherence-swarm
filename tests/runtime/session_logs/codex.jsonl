@@ -1,0 +1,6 @@
+{"type": "thread.started"}
+{"type": "turn.started"}
+{"type": "item.completed", "item": {"type": "tool_call", "tool": "shell"}}
+{"type": "item.completed", "item": {"type": "tool_call", "tool": "shell"}}
+{"type": "item.completed", "item": {"type": "agent_message", "text": "done"}}
+{"type": "turn.completed", "usage": {"input_tokens": 3000, "cached_input_tokens": 1800, "cache_write_input_tokens": 0, "output_tokens": 150, "reasoning_output_tokens": 60}}

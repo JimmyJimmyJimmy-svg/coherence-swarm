@@ -24,6 +24,9 @@ Track four budgets: money, tokens (context), time, machine resources. The phase 
 | WIND_DOWN | any budget below 10% | save results, write HANDOFF.md |
 | CLOSE | any budget below 5% | final state write, report wall to parent, exit |
 
+Money is measured for you: from 75% of the month's limit on, your prompt says so and `organism loop open` refuses.
+Never change a limit or a price; ask the owner.
+
 Your parent's phase is your ceiling: you may be tighter, never looser. A `WIND_DOWN` wall or URGENT from the parent
 moves you to WIND_DOWN.
 

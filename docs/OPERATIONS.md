@@ -11,8 +11,8 @@ Every command here is exercised by `tests/runtime/`.
 2. builds the prompt: who the member is, the reading order (root charter → parent charters → own charter → CANON.md →
    HANDOFF.md → state.json), the channel commands, the canon pre-flight, the standing rules, then the task;
 3. refuses if the member already has a live session (exit 2; `--force` replaces it), if the organism already has
-   `ORGANISM_MAX_SESSIONS` live sessions (default 4; exit 4), or if free memory is below `ORGANISM_MIN_FREE_MB`
-   (default 500; exit 3);
+   `ORGANISM_MAX_SESSIONS` live sessions (default 4; exit 4), if free memory is below `ORGANISM_MIN_FREE_MB`
+   (default 500; exit 3), or if a spend limit leaves no room (exit 5; see Spend);
 4. exports from `.env` only the keys that pipe needs, starts the CLI in the member's directory, logs to
    `logs/<member>-<time>.jsonl`, and records the session in `.organism/run/active.json` and `logs/water_audit.jsonl`.
 
@@ -33,8 +33,9 @@ model (each pipe forwards only its own model names). `--resume <session-id>` con
 a mistake stays inside the organism. It is a guard against accidents, not a wall between members. On Linux it needs
 `bubblewrap`; without it the gate refuses the start and says so. `GROK_SANDBOX=off` in `.env` runs Grok without it, as
 the claude pipe does; a member that works on files outside the organism needs that, or a profile of your own
-(`GROK_SANDBOX=<name>`). A member started by a Grok session runs outside that sandbox: `organism water` hands the start
-to a small helper (`core/water/starter.py`) that goes through the same gate. With `XAI_API_KEY`, Grok's sessions and
+(`GROK_SANDBOX=<name>`). Codex runs its commands in a sandbox of its own. A member started by a Grok or Codex session
+runs outside that sandbox: `organism water` hands the start to a small helper (`core/water/starter.py`) that goes through
+the same gate. With `XAI_API_KEY`, Grok's sessions and
 settings are kept in `.organism/grok/`, out of git and out of backups.
 
 `organism status` shows each member's live sessions and pending walls. To reach a running session, send an URGENT
@@ -92,6 +93,52 @@ A count alone cannot show circling: 2, 2, 2 looks the same whether nothing chang
 Each member records only its own loops, in `.swarms/loops.jsonl` (append-only). The tool rewrites `active_loops` in
 `.swarms/state.json` from that file, so change loops with the tool, not by editing the state. Entries written by hand
 before this tool existed are kept and listed as `unmeasured`.
+
+## Spend: what it costs, and what stops it
+
+```bash
+organism spend limit --month 300 --day 20            # US dollars; also --member steward-growth 60, --session 5
+organism spend show                                  # used this month and today, by member and by pipe (--json for data)
+organism spend price codex --in 1.25 --cached 0.13 --out 10     # your price per million tokens (example numbers)
+```
+
+Every session started with `organism water` becomes one line in `.organism/spend/ledger.jsonl` when it ends. What a
+program says about cost differs, so each line names its `source`:
+
+| Pipe | What it reports | So the cost is |
+|---|---|---|
+| `claude` | tokens and cost, and whether it ran on your plan | `reported`; on a plan `plan`: kept, not added up |
+| `grok` | tokens, and the cost when xAI sent all of it | `reported`; with `GROK_AUTH=account` `plan` |
+| `codex`, `gemini` | tokens | `estimated` from your price, else `unknown`; codex signed in with ChatGPT: `plan` |
+| `open` | tokens; cost 0 when it has no price | `local` on your own machine or network, else like codex |
+| `antigravity` | not checked yet | `unknown` if its log cannot be read |
+
+**Unknown is never free.** Such sessions are listed apart and are not in the total. Set a price and they count, the past
+ones too. The kit ships no prices, because they go out of date. A session that was cut short counts at least what was
+held for it, when earlier sessions give an idea of that.
+
+**Limits.** At 75% of the month members open no new loops, and prompts say so. At 90% members and timers start work only
+for an open request. At 100% only root starts, and only when you start it. A day's limit, or a member's (which covers
+everything under it), stops whatever is billed. Work on a plan or on your own model goes on. Each start first holds back
+its likely cost, so several at once cannot all count on the same last dollars.
+
+**Timers and wake-ups wait until there is a monthly limit**, so that no bill grows while you are away. What you start
+yourself runs without one. If nothing of yours is billed by use, set `--month 0`: plans and local models run, and nothing
+that is billed does. A timer may not use a pipe whose cost cannot be counted. Cron is recognised; for other timers
+(systemd, a server) set `ORGANISM_UNATTENDED=1`. Set it to `0` for something cron starts but you steer.
+
+Only you change limits and prices: the command refuses sessions the kit started, and a file edited past it stops the
+timers and files a surprise. It is a guard, not a vault, because members have a shell on the same machine.
+
+What it does not do:
+
+- It does not see sessions you open yourself, such as Claude Code in a terminal.
+- It does not stop a running session, except that Claude Code gets the session limit, or what is left, as its own cap
+  (and may pass it by one answer). The others can run over until they end.
+- It counts months and days in UTC and money in US dollars, as the programs report it.
+
+So set a hard limit with each provider as well. `organism spend settle` closes sessions whose end nobody recorded, for
+example after a crash; every start does the same first. `settle --past` also reads logs from before spend was tracked.
 
 ## The four channels
 
@@ -175,7 +222,8 @@ organism cron remove --yes
 
 Default: dashboards every 15 minutes; archive, rules check, wall check and wake hourly; host watchdog every
 10 minutes; drift every 6 hours; prune daily. Wake only starts sessions when `ORGANISM_WAKE_APPLY=1` is set in the
-crontab environment; run it in dry-run mode for a few days first and read `logs/wake.jsonl`.
+crontab environment and a monthly spend limit is set; run it in dry-run mode for a few days first and read
+`logs/wake.jsonl`.
 
 ## Backup and restore
 

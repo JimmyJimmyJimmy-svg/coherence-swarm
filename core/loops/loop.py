@@ -20,6 +20,8 @@ Verdicts, from the laps:
 A count alone cannot show circling: it is one number per lap, and its changes say nothing about cycles (F-CT-15). So
 "circling" is only reported when a named item comes back; without --item a loop that goes nowhere reads "stalled".
 
+From 75% of the month's spend limit on, a member opens no new loops (exit 5; organism spend show).
+
 A member records only its own loops ($ORGANISM_MEMBER, or --member outside a session), at most 5 open at a time. The
 record is .swarms/loops.jsonl, append-only; `active_loops` in .swarms/state.json is rewritten from it, so do not edit
 those entries by hand. Limits and thresholds are CONVENTIONS.
@@ -37,10 +39,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE.parent / "pillars")]
+sys.path[:0] = [str(HERE.parent / "pillars"), str(HERE.parent / "spend")]
 import pil  # noqa: E402
 from pil import oc  # noqa: E402
 import reg  # noqa: E402
+import spend  # noqa: E402
 
 MAX_OPEN = 5
 OUTCOMES = ("success", "failure", "timeout", "stopped")
@@ -305,6 +308,8 @@ def main(argv: list[str]) -> int:
         blank = [f for f in ("waits_for", "on_success", "on_failure", "on_timeout") if not getattr(a, f).strip()]
         if blank:
             oc.die(f"--{blank[0].replace('_', '-')} is empty")
+        if os.environ.get("ORGANISM_MEMBER") and (share := spend.Book(root).share()) >= spend.CONSERVE:
+            oc.die(f"{share:.0%} of this month's spend limit is used: open no new loops, close the open ones", 5)
         if a.limit < 1:
             oc.die("--limit must be at least 1")
         left, items = _reading(a.left, a.item)

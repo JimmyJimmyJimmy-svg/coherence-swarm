@@ -7,6 +7,8 @@ A member is woken when ALL hold (constants are CONVENTIONS, override with env):
     one coordination round trip) and younger than ORGANISM_WAKE_MAX_AGE_DAYS (default 30; older ones are left for
     a human);
   - it was not woken in the last 24 h, and fewer than ORGANISM_WAKE_PER_DAY (default 6) wakes happened organism-wide.
+A wake-up is an unattended start, so without a monthly spend limit --apply starts nothing and files one surprise that
+says so (organism spend limit --month N).
 Dry run by default: prints and logs the would-wake list (logs/wake.jsonl). --apply starts each member with
 `organism water <member> --task "<process these walls>"`. Run a few days of dry runs before enabling --apply.
 """
@@ -21,11 +23,14 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 KIT = HERE.parents[1]
-sys.path[:0] = [str(KIT / "lib"), str(KIT / "core" / "registry"), str(KIT / "core" / "pillars")]
+sys.path[:0] = [str(KIT / "lib"), str(KIT / "core" / "registry"), str(KIT / "core" / "pillars"),
+                str(KIT / "core" / "spend")]
 import organism_common as oc  # noqa: E402
 import reg  # noqa: E402
 import sessions  # noqa: E402
 import pil  # noqa: E402
+import spend  # noqa: E402
+import surprise  # noqa: E402
 
 
 def cfg() -> dict:
@@ -69,8 +74,19 @@ def main(argv: list[str]) -> int:
         return 0
     apply = "--apply" in argv
     root = oc.org_root()
+    os.environ.setdefault("ORGANISM_UNATTENDED", "1")
     todo, state = plan(root)
     (root / "logs").mkdir(exist_ok=True)
+    wait = spend.timers_wait(spend.settings(root)) if todo and spend.unattended() else ""
+    if wait and apply:
+        who = ", ".join(t["member"] for t in todo)
+        surprise.file_surprise(root, "root", f"{who}: not woken. {wait}", "elevated", who,
+                               {"statement": "wake them anyway", "resurrection_condition": "a monthly limit is set",
+                                "why_rejected": "a bill could grow while nobody is watching"}, key=spend.NO_LIMIT)
+        with open(root / "logs" / "wake.jsonl", "a") as fh:
+            fh.write(json.dumps({"ts": oc.utc_now(), "waiting": [t["member"] for t in todo], "why": wait}) + "\n")
+        print(f"wake: {who}: {wait}")
+        return 0
     for t in todo:
         ev = {"ts": oc.utc_now(), "member": t["member"], "walls": t["walls"], "applied": apply}
         if apply:
@@ -86,12 +102,13 @@ def main(argv: list[str]) -> int:
                 state["last_wake"][t["member"]] = time.time()
         with open(root / "logs" / "wake.jsonl", "a") as fh:
             fh.write(json.dumps(ev) + "\n")
-        print(f"wake: {'started' if apply else 'would start'} {t['member']} ({len(t['walls'])} wall(s))")
+        print(f"wake: {'would start' if not apply else 'started' if ev['rc'] == 0 else 'refused'} {t['member']} "
+              f"({len(t['walls'])} wall(s))" + (f": {ev['out']}" if apply and ev["rc"] else ""))
     if apply:
         pil.write_json(root / ".organism" / "run" / "wake_state.json", state)
     if "--json" in argv:
         print(json.dumps(todo, indent=2))
-    print(f"wake: {len(todo)} member(s){'' if apply else ' (dry run)'}")
+    print(f"wake: {len(todo)} member(s){'' if apply else ' (dry run)'}" + (f". With --apply: {wait}" if wait else ""))
     return 0
 
 

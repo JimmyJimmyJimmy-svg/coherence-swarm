@@ -3,6 +3,7 @@
 # Records its argv (one line per word) to $STUB_ARGV_LOG when set, then acts like a session that did its task:
 # writes ok.txt in its working directory and a REPORT wall to its parent through the organism tool.
 # STUB_SLEEP=N keeps it alive N seconds first (for live-session tests). STUB_EXIT=N sets its exit code.
+# STUB_LOG=<file> makes it print that file (a log of the real program) in place of its own last line.
 # STUB_STARTS=<member> makes it start that member, with STUB_STARTS_ARGS, and log the answer.
 set -u
 if [[ -n "${STUB_ARGV_LOG:-}" ]]; then printf '%s\n' "${STUB_NAME:-$(basename "$0")}" "$@" > "$STUB_ARGV_LOG"; fi
@@ -21,5 +22,5 @@ if [[ -n "${ORGANISM_MEMBER:-}" ]]; then
     --cite "F-CT-12: ok.txt written in $PWD" --anti-binder "skip the report" \
     --why-rejected "the parent cannot see the result otherwise" --resurrection "never" >/dev/null
 fi
-printf '{"type":"result","result":"OK"}\n'
+if [[ -n "${STUB_LOG:-}" ]]; then cat "$STUB_LOG"; else printf '{"type":"result","result":"OK"}\n'; fi
 exit "${STUB_EXIT:-0}"

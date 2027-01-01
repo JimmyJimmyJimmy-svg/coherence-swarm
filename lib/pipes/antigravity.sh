@@ -19,7 +19,7 @@ build_cmd_antigravity() {
     *) echo "[organism] error: AGY_AUTH='$auth' (use apikey or account)" >&2; return 1 ;;
   esac
   DISPATCH_CMD+=(--dangerously-skip-permissions --output-format stream-json --add-dir "$root")
-  [[ -n "$m" ]] && DISPATCH_CMD+=(--model "$m")
+  [[ -n "$m" ]] && DISPATCH_CMD+=(--model "$m"); DISPATCH_MODEL="$m"
   local pre="Before acting, read the charter files named in READING ORDER below in full with your file-read tool; your rules loader cuts files over 24 KB, so do not rely on the auto-loaded copy.
 
 "

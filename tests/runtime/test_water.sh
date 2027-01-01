@@ -115,6 +115,15 @@ check "a nested start is refused like any other" test "$(nested .rc)" = 1
 sleep 1; check "the helper leaves nothing behind" bash -c '! ls -d .organism/run/start.* 2>/dev/null'
 mkdir "$T_TMP/nohelper"; out="$(ORGANISM_STARTER="$T_TMP/nohelper" ORGANISM_STARTER_GRACE_S=0 organism water sub-billing --task t 2>&1)"; rc=$?
 check "without the helper: refused, with a way out" bash -c "[ $rc = 1 ] && grep -q 'write a wall' <<<\"\$1\"" _ "$out"
+# codex runs commands in a sandbox too, one that hides every other process
+STUB_STARTS=nobody organism water steward-ops --task t --pipe codex --wait >/dev/null
+check "a Codex session starts members through the helper too" grep -q '"sandboxed":"yes"' "$(ls -t logs/steward-ops-*.jsonl | head -1)"
+STUB_SLEEP=3 organism water sub-billing --task t >/dev/null
+check "from where processes are hidden, a live session stays live" bash -c "ORGANISM_PID_NS='pid:[1]' organism status sub-billing | grep -q 'live=[0-9]'"
+ORGANISM_PID_NS='pid:[1]' organism spend show >/dev/null
+check "and its record stays open" bash -c 'ls .organism/run/spend/*.json'
+for _ in $(seq 50); do [[ "$(organism status sub-billing)" == *live=-* ]] && break; sleep 0.2; done
+check "seen from outside again, it has ended" bash -c "organism status sub-billing | grep -q 'live=-'"
 # live-session dedupe and capacity
 STUB_SLEEP=5 organism water sub-support --task t >/dev/null 2>&1
 check "session registered as live" bash -c '[ -n "$(organism status sub-support | grep -o "live=[0-9]*")" ]'
@@ -122,5 +131,6 @@ check_rc "second start of a live member refused" 2 organism water sub-support --
 check_rc "capacity gate" 4 env ORGANISM_MAX_SESSIONS=1 organism water sub-billing --task t
 old="$(organism status sub-support | grep -o "live=[0-9]*" | cut -d= -f2)"
 check "force replaces the live session" env STUB_SLEEP=0 organism water sub-support --task t --force --wait
-check_not "nothing of the old session is left running" kill -0 -- "-$old"
+left() { ps -eo pgid=,stat= | awk -v g="$old" '$1 == g && $2 !~ /^Z/ {n++} END {exit !n}'; }     # Z: ended, not yet collected
+check_not "nothing of the old session is left running" left
 done_t

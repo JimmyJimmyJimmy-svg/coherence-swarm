@@ -13,10 +13,12 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 KIT = HERE.parents[1]
-sys.path[:0] = [str(KIT / "lib"), str(KIT / "core" / "registry"), str(KIT / "core" / "pillars")]
+sys.path[:0] = [str(KIT / "lib"), str(KIT / "core" / "registry"), str(KIT / "core" / "pillars"),
+                str(KIT / "core" / "spend")]
 import organism_common as oc  # noqa: E402
 import reg  # noqa: E402
 import pil  # noqa: E402
+import spend  # noqa: E402
 
 TASK_INLINE_MAX = 48_000
 
@@ -36,12 +38,13 @@ def build(root: Path, mid: str, task: str, rules: bool = True, request: str | No
     if (d / ".swarms" / "HANDOFF.md").exists():
         reading.append(d / ".swarms" / "HANDOFF.md")
     reading.append(d / ".swarms" / "state.json")
-    parent = m.get("parent") or "owner"
+    parent, money = m.get("parent") or "owner", spend.phase_note(root)
     lines = [
         f"You are member '{mid}' ({m['kind']}, level {m['level']}) of the organism '{name}'.",
         f"Organism root: {root}   Your directory: {d}   Parent: {parent}",
         f"Binder: {m['binder']}",
         *_request_lines(root, request),
+        *([f"Money: {money}"] if money else []),
         "",
         "READING ORDER (read these before acting; later files add to earlier ones):",
         *[f"{i}. {p}" for i, p in enumerate(reading, 1)],
@@ -53,7 +56,8 @@ def build(root: Path, mid: str, task: str, rules: bool = True, request: str | No
         "--anti-binder \"...\" --why-rejected \"...\" --resurrection \"...\" --message \"...\"",
         "- Answering a wall: add --reply-to <file>; the answer stays tied to it and to the owner's request behind it.",
         *(['- The owner asks for something new: organism request open "their words". Give the id it prints to every',
-           "  session you start for it (organism water <member> --request <id>). Where it is now: organism request show <id>."]
+           "  session you start for it (organism water <member> --request <id>). Where it is now: organism request show <id>.",
+           "- What it costs: organism spend show. Only the owner changes a limit or a price: tell them the command."]
           if m["kind"] == "root" else []),
         "- Work that goes round (build and check, retry until it passes): organism loop open, then organism loop lap",
         "  after every round with what is still open. Exit 4 = the limit is reached: stop and escalate (organism loop --help).",

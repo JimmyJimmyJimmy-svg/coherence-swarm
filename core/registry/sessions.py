@@ -3,6 +3,8 @@
 An entry: {"pid", "member", "pipe", "started_at", "log", "request", "proc_start"}. request is the owner's request the
 session was started for, or null. proc_start is field 22 of /proc/<pid>/stat,
 so a recycled pid is not mistaken for the session (F-CT-12: check the process, not the record).
+A sandbox may hide every other process (Codex runs its commands in one). water.sh gives each session $ORGANISM_PID_NS,
+the process space it was started from; a command that finds itself in another one cannot check, so it believes the record.
 CLI (used by water.sh):  sessions.py alive <member> | register <member> <pid> <pipe> <log> [request] | prune | count
 """
 from __future__ import annotations
@@ -22,14 +24,27 @@ def _file(root: Path) -> Path:
 
 
 def proc_start(pid: int) -> str | None:
+    """None when the process is gone. One that has ended and only waits to be collected (state Z) is gone too: where
+    nothing collects it, as in many containers, its member would count as live for ever."""
     try:
-        raw = Path(f"/proc/{pid}/stat").read_text()
-        return raw.rsplit(")", 1)[1].split()[19]
+        rest = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+        return None if rest[0] in "ZX" else rest[19]
     except (OSError, IndexError):
         return None
 
 
+def blind() -> bool:
+    """True inside a sandbox that hides the organism's processes: nothing may be declared dead from there."""
+    home = os.environ.get("ORGANISM_PID_NS")
+    try:
+        return bool(home) and os.readlink("/proc/self/ns/pid") != home
+    except OSError:
+        return bool(home)
+
+
 def is_alive(e: dict) -> bool:
+    if blind():
+        return True
     pid = int(e.get("pid", 0) or 0)
     if pid <= 0:
         return False

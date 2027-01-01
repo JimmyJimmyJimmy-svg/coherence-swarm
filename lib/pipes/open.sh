@@ -13,6 +13,8 @@ build_cmd_open() {
   resolved="$(python3 -B "$(dirname "${BASH_SOURCE[0]}")/open_config.py" "$endpoint" "$mo" "$root")" || return 1
   local key_env cfg pm
   key_env="$(sed -n 1p <<<"$resolved")"; cfg="$(sed -n 2p <<<"$resolved")"; pm="$(sed -n 3p <<<"$resolved")"
+  # shellcheck disable=SC2034  # read by water.sh
+  DISPATCH_MODEL="${pm#*/}" DISPATCH_URL="$(jq -r '[.provider[].options.baseURL][0]' <<<"$cfg")"
   DISPATCH_KEYS=(); [[ -n "$key_env" ]] && DISPATCH_KEYS=("$key_env")
   DISPATCH_CMD=(env "OPENCODE_CONFIG_CONTENT=$cfg" OPENCODE_DISABLE_AUTOUPDATE=1 OPENCODE_DISABLE_MODELS_FETCH=1
     OPENCODE_DISABLE_LSP_DOWNLOAD=1 "${OPENCODE_BIN:-opencode}" run --format json --auto --title organism-dispatch

@@ -1,0 +1,4 @@
+{"type": "init", "session_id": "session-1", "model": "gemini-2.5-flash"}
+{"type": "message", "role": "user", "content": "say done"}
+{"type": "tool_use", "tool_name": "run_shell_command", "parameters": {"command": "echo hi", "description": "x"}}
+{"type": "tool_result", "status": "success", "output": "hi"}

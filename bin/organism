@@ -16,6 +16,7 @@ usage: organism <command> [args]   (every command takes --help)
   speciate steward|subroot|certify  grow a new member (bounds: depth <= 3, children <= 5, disjoint owns)
   water <member-id> --task "..."    start a session for a member [--pipe P --model M --request ID --dry-run --wait --force]
   request open|list|show            what the owner asked for, and where it is now
+  spend show|limit|price|settle     what sessions cost, and the limits every start is held to
   wall write|list|ack|check         walls: routine handoffs between members
   loop open|lap|close|list|show     work that goes round: laps, a limit, closer or going in circles
   surprise file|list|triage         surprises: disturbances nobody planned for
@@ -48,6 +49,7 @@ case "$cmd" in
   water)     exec bash "$KIT/core/water/water.sh" "$@" ;;
   wall)      exec $PY "$KIT/core/pillars/wall.py" "$@" ;;
   request)   exec $PY "$KIT/core/pillars/request.py" "$@" ;;
+  spend)     exec $PY "$KIT/core/spend/spend.py" "$@" ;;
   loop)      exec $PY "$KIT/core/loops/loop.py" "$@" ;;
   surprise)  exec $PY "$KIT/core/pillars/surprise.py" "$@" ;;
   patch)     exec $PY "$KIT/core/pillars/patch.py" "$@" ;;

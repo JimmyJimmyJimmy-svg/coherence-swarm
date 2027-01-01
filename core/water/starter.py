@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""starter.py — starts members for a session that runs inside a sandbox (the grok pipe). Stdlib only.
+"""starter.py — starts members for a session that runs inside a sandbox (the grok and codex pipes). Stdlib only.
 
 A session started from inside a sandbox is locked in with its parent: it can neither save its own login nor set up a
 sandbox of its own. So water.sh starts one helper beside every sandboxed session, outside the sandbox, and
@@ -8,7 +8,7 @@ sandbox of its own. So water.sh starts one helper beside every sandboxed session
 
   starter.py serve <dir> <pid>        run by water.sh; ends with the session <pid> and removes <dir>
   starter.py ask <dir> <water args>   run by water.sh inside the session; prints the gate's answer, returns its exit code
-<dir> (.organism/run/start.XXXXXX, in $ORGANISM_STARTER) holds serving.pid, <id>.ask, <id>.out and <id>.rc.
+<dir> (.organism/run/start.XXXXXX, in $ORGANISM_STARTER) holds serving (touched while the helper runs), <id>.ask, <id>.out and <id>.rc.
 """
 from __future__ import annotations
 
@@ -27,7 +27,8 @@ sys.path[:0] = [str(HERE.parents[1] / "lib"), str(HERE.parent / "registry")]
 import organism_common as oc  # noqa: E402
 import sessions  # noqa: E402
 
-PASSED_ON = ("ORGANISM_REQUEST", "ORGANISM_PIPE_OVERRIDE", "ORGANISM_PIPE_FAILOVER_ACK")
+PASSED_ON = ("ORGANISM_REQUEST", "ORGANISM_PIPE_OVERRIDE", "ORGANISM_PIPE_FAILOVER_ACK")   # unattended comes from the parent's own start
+BEAT_S = 15        # CONVENTION: a helper that has not touched its file for this long is gone
 GRACE_S = float(os.environ.get("ORGANISM_STARTER_GRACE_S", 10))   # CONVENTION: how long an ask waits for its helper
 
 
@@ -50,8 +51,9 @@ def _start(d: Path, ask: Path) -> None:
 
 def serve(d: Path, pid: int) -> int:
     born = sessions.proc_start(pid)
-    oc.atomic_write(d / "serving.pid", str(os.getpid()))
+    beat = d / "serving"
     while born is not None and sessions.proc_start(pid) == born:
+        beat.touch()
         for ask in sorted(d.glob("*.ask")):
             took = ask.with_suffix(".taken")
             ask.rename(took)
@@ -62,9 +64,10 @@ def serve(d: Path, pid: int) -> int:
 
 
 def _serving(d: Path) -> bool:
+    """By the file's age, not by a process id: a sandbox may hide the helper's process."""
     try:
-        return sessions.proc_start(int((d / "serving.pid").read_text())) is not None
-    except (OSError, ValueError):
+        return time.time() - (d / "serving").stat().st_mtime < BEAT_S
+    except OSError:
         return False
 
 

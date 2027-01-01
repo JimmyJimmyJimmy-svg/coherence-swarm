@@ -29,6 +29,12 @@ jq '.created_at = (now - 7200 | strftime("%Y-%m-%dT%H:%M:%SZ"))' "$wf" > w.tmp &
 out="$(organism wake)"
 check "wake dry run picks sub-support" contains "$out" "would start sub-support"
 check "dry run starts nothing" test ! -e stewards/ops/sub-roots/sub-support/ok.txt
+out="$(organism wake --apply)"; organism wake --apply >/dev/null
+check "without a monthly limit nobody is woken" contains "$out" "no monthly limit is set"
+check "nothing started" test ! -e logs/water_audit.jsonl
+check "one surprise says so, however often it is tried" test "$(organism surprise list --json | jq -c '[.[] | select(.direction | contains("no monthly limit")) | .count]')" = "[2]"
+organism spend limit --month 50 >/dev/null
+check_not "setting a limit closes it" bash -c 'organism surprise list | grep -q "no monthly limit"'
 out="$(organism wake --apply)"
 sleep 2
 check "wake --apply started it" contains "$out" "started sub-support"

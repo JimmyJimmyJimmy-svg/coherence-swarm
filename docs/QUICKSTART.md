@@ -91,7 +91,11 @@ member's default pipe in `.organism/registry.json` (`"pipe"`). Logs: `logs/<memb
 ```bash
 organism cron print            # read it first
 organism cron install --yes    # dashboards, archive, rule check, sensors, pruning
+organism spend limit --month 50     # US dollars. Until you set one, timers start no sessions
 ```
+
+`organism spend show` says what it has cost. Codex and Gemini report no cost, so give them a price:
+`organism spend price --help`, and "Spend" in `docs/OPERATIONS.md`.
 
 Day to day: talk to root (start Claude Code in `~/my-org`, or `organism water root --task "..."`), read
 `organism status` and `organism surprise list`, and let root and the stewards start the members. To see how far one

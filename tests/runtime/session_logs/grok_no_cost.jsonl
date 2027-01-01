@@ -1,0 +1,15 @@
+{"type": "usage", "usage": {"input_tokens": 400, "output_tokens": 200, "cache_read_input_tokens": 600, "cache_creation_input_tokens": 0, "reasoning_tokens": 50}}
+{"type": "tool_call", "status": "pending"}
+{"type": "tool_call_update", "status": null}
+{"type": "tool_call_update", "status": "in_progress"}
+{"type": "tool_call_update", "status": "in_progress"}
+{"type": "tool_call_update", "status": "completed"}
+{"type": "usage", "usage": {"input_tokens": 400, "output_tokens": 200, "cache_read_input_tokens": 600, "cache_creation_input_tokens": 0, "reasoning_tokens": 50}}
+{"type": "tool_call", "status": "pending"}
+{"type": "tool_call_update", "status": null}
+{"type": "tool_call_update", "status": "in_progress"}
+{"type": "tool_call_update", "status": "in_progress"}
+{"type": "tool_call_update", "status": "completed"}
+{"type": "text", "data": "all done"}
+{"type": "usage", "usage": {"input_tokens": 400, "output_tokens": 200, "cache_read_input_tokens": 600, "cache_creation_input_tokens": 0, "reasoning_tokens": 50}}
+{"type": "end", "stopReason": "end_turn", "sessionId": "session-1", "usage": {"input_tokens": 1200, "cache_read_input_tokens": 1800, "cache_creation_input_tokens": 0, "output_tokens": 600, "reasoning_tokens": 150, "total_tokens": 3600}, "num_turns": 3, "modelUsage": {"fake": {"inputTokens": 1200, "outputTokens": 600, "cacheReadInputTokens": 1800, "cacheCreationInputTokens": 0, "modelCalls": 3}}}

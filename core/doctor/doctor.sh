@@ -3,7 +3,7 @@
 #   tools      bash, jq, python3 (>= 3.8), git, curl, flock, setsid (required); gpg, crontab (optional)
 #   pipes      which agent CLIs are installed, and signs that each is logged in (files / keys present; no API call)
 #   organism   registry valid (bounds, owns, dirs), charters + AGENTS.md mirrors, rules copies current, hooks current,
-#              .env mode 600, URGENT key present, root binder filled in, uncertified members, sensor liveness
+#              .env mode 600, URGENT key present, spend limit set, root binder filled in, uncertified members, sensor liveness
 #   keys       for each integration: which of its keys are missing from .env (names only, never values)
 set -uo pipefail
 HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -77,6 +77,13 @@ else
   else warn "no .env"; fi
   klen="$(tr -d '[:space:]' < "$ROOT/.organism/urgent_hmac.key" 2>/dev/null | wc -c)"
   (( klen >= 32 )) && ok "URGENT signing key present" || fail "URGENT signing key missing or shorter than 32 characters (.organism/urgent_hmac.key)"
+  sp="$($PY "$KIT/core/spend/spend.py" show --json 2>/dev/null)"
+  if [[ -z "$sp" ]]; then fail "organism spend show does not answer"
+  else
+    why="$(jq -r .timers_wait <<<"$sp")"; unk="$(jq -r '[.by_pipe | to_entries[] | select(.value.unknown > 0) | .key] | join(", ")' <<<"$sp")"
+    [[ -z "$why" ]] && ok "monthly spend limit set" || warn "$why"
+    [[ -z "$unk" ]] || warn "cost not known for sessions on: $unk (organism spend price <pipe> --in N --out N)"
+  fi
   grep -q 'REPLACE ME' "$ROOT/CLAUDE.md" 2>/dev/null && warn "root binder not written yet (edit CLAUDE.md and the registry binder)" || ok "root binder set"
   unc="$(jq -r '[.members[] | select(.kind != "root" and .status == "ACTIVE" and (.certification == null))] | map(.id) | join(",")' "$ROOT/.organism/registry.json")"
   [[ -z "$unc" ]] && ok "every member certified" || warn "uncertified members: $unc (organism speciate certify request ...)"

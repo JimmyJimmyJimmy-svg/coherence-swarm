@@ -70,6 +70,16 @@ def file_surprise(root: Path, originator: str, direction: str, urgency: str, aff
     return p
 
 
+def integrate(root: Path, key: str, note: str) -> None:
+    """Close the open surprise with this key: what it reported is no longer true."""
+    for f, s in iter_surprises(root):
+        if s.get("key") == key and s.get("status") in OPEN:
+            now = oc.utc_now()
+            s["status"], s["updated_at"] = "INTEGRATED", now
+            s.setdefault("history", []).append({"status": "INTEGRATED", "at": now, "by": "owner", "note": note})
+            pil.write_json(f, s)
+
+
 def main(argv: list[str]) -> int:
     if not argv or argv[0] in ("-h", "--help"):
         print(__doc__)

@@ -1,0 +1,9 @@
+{"type": "step_start", "sessionID": "session-1", "part": {"sessionID": "session-1", "type": "step-start"}}
+{"type": "tool_use", "sessionID": "session-1", "part": {"type": "tool", "tool": "bash", "state": {"status": "completed", "input": {"command": "echo hi", "description": "x"}, "output": "hi\n", "metadata": {"output": "hi\n", "exit": 0, "truncated": false}, "title": "echo hi", "time": {"start": 1798829512647, "end": 1798829512750}}, "sessionID": "session-1"}}
+{"type": "step_finish", "sessionID": "session-1", "part": {"reason": "tool-calls", "sessionID": "session-1", "type": "step-finish", "tokens": {"total": 1200, "input": 400, "output": 150, "reasoning": 50, "cache": {"write": 0, "read": 600}}, "cost": 0}}
+{"type": "step_start", "sessionID": "session-1", "part": {"sessionID": "session-1", "type": "step-start"}}
+{"type": "tool_use", "sessionID": "session-1", "part": {"type": "tool", "tool": "bash", "state": {"status": "completed", "input": {"command": "echo hi", "description": "x"}, "output": "hi\n", "metadata": {"output": "hi\n", "exit": 0, "truncated": false}, "title": "echo hi", "time": {"start": 1798829512933, "end": 1798829512948}}, "sessionID": "session-1"}}
+{"type": "step_finish", "sessionID": "session-1", "part": {"reason": "tool-calls", "sessionID": "session-1", "type": "step-finish", "tokens": {"total": 1200, "input": 400, "output": 150, "reasoning": 50, "cache": {"write": 0, "read": 600}}, "cost": 0}}
+{"type": "step_start", "sessionID": "session-1", "part": {"sessionID": "session-1", "type": "step-start"}}
+{"type": "text", "sessionID": "session-1", "part": {"sessionID": "session-1", "type": "text", "text": "all done", "time": {"start": 1798829513010, "end": 1798829513014}}}
+{"type": "step_finish", "sessionID": "session-1", "part": {"reason": "stop", "sessionID": "session-1", "type": "step-finish", "tokens": {"total": 1200, "input": 400, "output": 150, "reasoning": 50, "cache": {"write": 0, "read": 600}}, "cost": 0}}

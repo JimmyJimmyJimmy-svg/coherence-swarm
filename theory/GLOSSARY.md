@@ -120,7 +120,7 @@ model). They describe evidence for a note; tiers describe rules.
 
 **Frontier.** The patterns whose net worth is exactly zero, on the edge of surviving.
 
-**Gate.** An automatic check that blocks a step when a rule is broken (SW-11). `organism water` is the dispatch gate.
+**Gate.** An automatic check that blocks a step when a rule is broken (SW-11). `organism water` is the dispatch gate; it also holds every start to the spend limits.
 
 **Gradient-form measure.** A measure built as "value at B minus value at A" for one per-node quantity. It sums to zero
 around every loop, so it says nothing about loops (F-CT-15).

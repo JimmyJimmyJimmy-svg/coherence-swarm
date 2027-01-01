@@ -16,7 +16,8 @@
 #   --request   the owner's request this session works on (organism request); default: the one the calling session has.
 #               The session gets it as $ORGANISM_REQUEST, so the walls, loops and sessions it starts carry it too.
 # Gates before a real start: one live session per member (exit 2), at most $ORGANISM_MAX_SESSIONS live sessions in
-# the organism (default 4; exit 4), at least $ORGANISM_MIN_FREE_MB MB of free memory (default 500; exit 3).
+# the organism (default 4; exit 4), at least $ORGANISM_MIN_FREE_MB MB of free memory (default 500; exit 3), and room in
+# the spend limits (organism spend; exit 5).
 # Real runs log to logs/<member>-<stamp>.jsonl, register in .organism/run/active.json and append one line to
 # logs/water_audit.jsonl (no prompt text, no key values). Only the keys the pipe needs are exported from .env.
 set -euo pipefail
@@ -25,7 +26,7 @@ HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 source "$HERE/../../lib/common.sh"
 PY="python3 -B"
 
-usage() { sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 [[ $# -eq 0 || "$1" == -h || "$1" == --help ]] && { usage; [[ $# -eq 0 ]] && exit 2; exit 0; }
 
 ARGS=("$@"); MEMBER="$1"; shift
@@ -107,12 +108,21 @@ else PROMPT="$($PY "$HERE/prompt.py" "$MEMBER" "$TMPD/task" $NORULES ${REQUEST:+
 
 # shellcheck source=/dev/null
 source "$KIT/lib/pipes/$BASE.sh"
-DISPATCH_CMD=(); DISPATCH_KEYS=(); DISPATCH_SANDBOXED=0
+DISPATCH_CMD=(); DISPATCH_KEYS=(); DISPATCH_SANDBOXED=0; DISPATCH_MODEL=""; DISPATCH_URL=""   # set by the pipe
 case "$BASE" in
   claude|grok) "build_cmd_$BASE" "$MODEL" "$PROMPT" "$ROOT" "$RESUME" || exit 1 ;;
   open)        build_cmd_open "$MODEL" "$PROMPT" "$ROOT" "$ENDPOINT" || exit 1 ;;
   *)           "build_cmd_$BASE" "$MODEL" "$PROMPT" "$ROOT" || exit 1 ;;
 esac
+
+SPEND="$KIT/core/spend/spend.py"
+spend_gate() {  # may it start, and with what held back? Sets HOLD HOLD_FROM CAP BILLING AWAY; the reason goes to stderr
+  local out rc=0
+  out="$($PY "$SPEND" gate "$MEMBER" "$PIPE" "$DISPATCH_MODEL" "$DISPATCH_URL" "$REQUEST" "$RESUME" "$DRY")" || rc=$?
+  read -r HOLD HOLD_FROM CAP BILLING AWAY <<<"$out" || true
+  [[ "$BASE" != claude || "${CAP:--}" == - ]] || DISPATCH_CMD+=(--max-budget-usd "$CAP")
+  return $rc
+}
 
 STAMP="$(utc_stamp)"; LOG="$ROOT/logs/$MEMBER-$STAMP.jsonl"
 if [[ "$DRY" -eq 1 ]]; then
@@ -120,6 +130,7 @@ if [[ "$DRY" -eq 1 ]]; then
   [[ -n "$REQUEST" ]] && echo "request: $REQUEST"
   echo "keys exported on a real run (names only): ${DISPATCH_KEYS[*]:-none}"
   echo "log on a real run: $LOG"
+  if why="$(spend_gate 2>&1 >/dev/null)"; then spend_gate; printf 'spend: would start, $%.2f held back (%s)\n' "$HOLD" "$BILLING"; else echo "spend: would be refused. ${why#*error: }"; fi
   printf '%q ' "${DISPATCH_CMD[@]}"; echo
   exit 0
 fi
@@ -151,10 +162,12 @@ PY
 
 exec 9>"$ROOT/.organism/run/water.lock"; flock -x 9
 alive="$($PY "$SESS" alive "$MEMBER")"
+if [[ -n "$alive" && "$FORCE" -ne 1 ]]; then
+  audit refused_alive; die "member $MEMBER already has a live session (pid $alive); use --force to replace it, or 'organism urgent send $MEMBER' to reach it" 2
+fi
+rc=0; spend_gate || rc=$?     # before --force stops anything: a start that is refused must not end the session it replaces
+if (( rc )); then audit refused_spend; exit "$rc"; fi
 if [[ -n "$alive" ]]; then
-  if [[ "$FORCE" -ne 1 ]]; then
-    audit refused_alive; die "member $MEMBER already has a live session (pid $alive); use --force to replace it, or 'organism urgent send $MEMBER' to reach it" 2
-  fi
   # The whole process group (setsid below makes the pid its leader): a pipe may run inside a wrapper, as Grok does in its
   # sandbox, and stopping the wrapper alone leaves the session working.
   stop() { kill "-$1" -- "-$2" 2>/dev/null || kill "-$1" "$2" 2>/dev/null || true; }
@@ -169,25 +182,29 @@ free_mb=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo 2>/dev/null ||
 if (( free_mb < ${ORGANISM_MIN_FREE_MB:-500} )); then
   audit refused_memory; die "only ${free_mb} MB free memory (< ORGANISM_MIN_FREE_MB=${ORGANISM_MIN_FREE_MB:-500})" 3
 fi
+(( ! AWAY )) || export ORGANISM_UNATTENDED=1     # whatever this session starts is unattended too
 
 export_from_env "${DISPATCH_KEYS[@]}"
 export ORGANISM_MEMBER="$MEMBER" WATERING_DOMAIN="$MEMBER" ORGANISM_PIPE_USED="$PIPE"
 if [[ -n "$REQUEST" ]]; then export ORGANISM_REQUEST="$REQUEST"; else unset ORGANISM_REQUEST; fi
-export PATH="$KIT/bin:$PATH"
+export PATH="$KIT/bin:$PATH" ORGANISM_PID_NS; ORGANISM_PID_NS="$(readlink /proc/self/ns/pid 2>/dev/null || true)"
 cd "$MDIR"
 STARTER=""
 if (( DISPATCH_SANDBOXED )); then STARTER="$(mktemp -d "$ROOT/.organism/run/start.XXXXXX")"; DISPATCH_CMD=(env "ORGANISM_STARTER=$STARTER" "${DISPATCH_CMD[@]}"); fi
 setsid nohup "${DISPATCH_CMD[@]}" >"$LOG" 2>&1 </dev/null 9>&- &
 PID=$!
-[[ -z "$STARTER" ]] || setsid nohup $PY "$HERE/starter.py" serve "$STARTER" "$PID" >/dev/null 2>&1 </dev/null 9>&- &
+if [[ -n "$STARTER" ]]; then setsid nohup $PY "$HERE/starter.py" serve "$STARTER" "$PID" >/dev/null 2>&1 </dev/null 9>&- & fi
 $PY "$SESS" register "$MEMBER" "$PID" "$PIPE" "$LOG" "$REQUEST"
 audit launched "$PID"
+METER="$($PY "$SPEND" open "$MEMBER" "$PID" "$PIPE" "$DISPATCH_MODEL" "$REQUEST" "$LOG" "$HOLD" "$HOLD_FROM" "$BILLING")" || METER=""
+if [[ -n "$METER" ]]; then setsid nohup $PY "$SPEND" watch "$METER" >/dev/null 2>&1 </dev/null 9>&- & fi
 flock -u 9; exec 9>&-
 echo "WATERING $MEMBER pipe=$PIPE pid=$PID"
 echo "  log: $LOG"
 if [[ "$WAIT" -eq 1 ]]; then
   rc=0; wait "$PID" || rc=$?
   audit exited "$PID" "$rc"
+  [[ -z "$METER" ]] || $PY "$SPEND" close "$METER" || true
   echo "  exit: $rc"
   exit "$rc"
 fi
