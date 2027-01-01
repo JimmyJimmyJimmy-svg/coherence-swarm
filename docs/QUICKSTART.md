@@ -5,7 +5,7 @@ minutes. Every command below is run by the toolkit's own tests (`tests/runtime/`
 
 ## 0. What you need
 
-- Linux (or WSL) with `bash`, `jq`, `python3` (3.8+), `git`, `curl`, `flock`, `setsid`. Optional: `gpg` (encrypted
+- Linux (or WSL) with `bash`, `jq` (1.6+), `python3` (3.8+), `git`, `curl`, `flock`, `setsid`. Optional: `gpg` (encrypted
   backups), `crontab` (scheduled sensors).
 - At least one agent CLI, logged in: Claude Code (`claude`), OpenAI Codex (`codex`), Gemini CLI (`gemini`),
   Google Antigravity (`agy`), xAI Grok Build (`grok`) or OpenCode (`opencode`, for open-weight models). Install them from their own

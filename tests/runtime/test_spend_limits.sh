@@ -31,7 +31,7 @@ check_rc "nor a price" 1 member organism spend price claude --in 0 --out 0
 for bad in -5 nan inf abc; do check_rc "'$bad' is not an amount" 2 organism spend limit --month=$bad; done
 check_rc "root has no limit of its own" 1 organism spend limit --member root 5
 limit --month 100 --day 50 --session 5 --member steward-ops 40; limit --day none --member steward-ops none
-check "limits are set and removed one by one" test "$(jq -c .limits .organism/spend/settings.json)" = '{"month":100.0,"session":5.0}'
+check "limits are set and removed one by one" jq -e '.limits == {month: 100, session: 5}' .organism/spend/settings.json
 limit --session none
 check "with a limit, timers run" timer start sub-billing
 STUB_STARTS=sub-support timer start sub-billing >/dev/null
