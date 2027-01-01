@@ -60,6 +60,7 @@ limit --month 9000; check "set again: gone" not spend-settings
 
 # pipes: each failure is told apart, and is over as soon as a session works
 fresh; fails "$L/claude.jsonl" sub-billing; check "a pipe that works: nothing" not pipe:claude
+for p in gemini grok; do organism spend price $p --in 1 --out 1 >/dev/null; done     # a limit is set: silent pipes need a price
 says() { check "$3" test "$(field "pipe:$1" '[.kind, .title]')" = "$2"; }
 fails "$L/claude_refused.jsonl" sub-billing; says claude '["key","Claude refuses the key"]' "Claude: the key is refused"
 check "with how many run on it" test "$(field pipe:claude .members)" = 4

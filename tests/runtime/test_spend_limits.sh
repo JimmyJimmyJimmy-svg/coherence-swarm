@@ -93,14 +93,29 @@ budget() { STUB_ARGV_LOG="$T_TMP/argv" start sub-billing "$@" >/dev/null 2>&1; g
 spent sub-billing 1; limit --month 100 --session 5; check "the session limit" test "$(budget)" = 5.0
 spent sub-billing 1; more sub-support 96.5; check "what is left" test "$(budget)" = 2.5
 limit --session none --month none; spent sub-billing 1; check "no limit, no cap" test -z "$(budget)"
-limit --month 100; check "codex has none" test -z "$(budget --pipe codex)"
-check "nor has a plan" test -z "$(CLAUDE_USE_SUBSCRIPTION=1 budget)"
+limit --month 100; check "nor has a plan" test -z "$(CLAUDE_USE_SUBSCRIPTION=1 budget)"
 
-# a timer may not use what nobody can count
+# a limit cannot hold what nobody can count: a pipe that does not say its cost needs a price while any limit is set
 spent sub-billing 1 codex; sed -i 's/"reported"/"unknown"/; s/"cost":1/"cost":null,"models":{"codex":{"in":10,"cached":0,"written":0,"out":10}}/' $LEDGER
 check_rc "a timer on a pipe without a price waits" 5 timer start sub-billing --pipe codex
-check "you can start it" start sub-billing --pipe codex
-organism spend price codex --in 1 --out 1 >/dev/null; check "with a price the timer runs" timer start sub-billing --pipe codex
+check_rc "and so does what you start, while a limit is set" 5 start sub-billing --pipe codex
+check "and says how to set a price" contains "$(start sub-billing --pipe codex 2>&1)" "organism spend price codex --in N --out N"
+check_rc "a first session with no history too" 5 start sub-billing --pipe gemini
+limit --month none --member steward-ops 40
+check_rc "a member's limit holds it as well" 5 start sub-billing --pipe codex
+check "root, when you start it, is held by no month or member limit" start root --pipe codex
+limit --member steward-ops none --session 5
+check_rc "but by the session limit" 5 start root --pipe codex
+limit --session none
+check "without any limit you start it" start sub-billing --pipe codex
+limit --month 100
+organism spend price codex --in 1 --out 1 >/dev/null
+check "with a price it starts" start sub-billing --pipe codex
+check "and so does the timer" timer start sub-billing --pipe codex
+check "and Claude Code gets no cap for it" test -z "$(budget --pipe codex)"
+check "a price for the model is enough" bash -c 'organism spend price codex --remove >/dev/null && organism spend price gpt-test --in 1 --out 1 >/dev/null && organism water sub-billing --pipe codex --model gpt-test --task t --wait'
+check_rc "but not for another model" 5 start sub-billing --pipe codex --model gpt-other
+organism spend price gpt-test --remove >/dev/null
 
 # a limit of 0: nothing that is billed
 limit --month 0; spent sub-billing 0

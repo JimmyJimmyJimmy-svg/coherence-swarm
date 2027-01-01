@@ -14,6 +14,8 @@ where the cost comes from:
   estimated  tokens x your price, or for a session   local   a model on your own machine
              cut short at least what was held        none    the model never answered
   unknown    tokens but no price: never counted as free, listed apart; a price set later counts it after all
+While any limit is set, a billed start on a pipe that does not say what it costs (only Claude Code does), has no price
+and no recent session of known cost is refused: its tokens could not be counted against the limit.
 Limits (.organism/spend/settings.json). Only the owner sets them: the command refuses sessions the kit started.
   month      75%: members open no new loops. 90%: members and timers start work only for an open request. 100%: only
              root starts, and only when the owner starts it.
@@ -58,6 +60,7 @@ CONSERVE, WIND_DOWN = 0.75, 0.90      # the phases of templates/OPERATING_CYCLE.
 FIRST_HOLD = 1.0                      # CONVENTION: held for a pipe that has no history yet
 COUNTED = ("reported", "estimated")
 LIVE = ("claude", "grok", "open")     # these print tokens as they go; the others only at the end
+SAYS_COST = ("claude",)               # says what a session costs, and takes a cap of its own; the others need a price
 NO_LIMIT, CHANGED = "spend-no-limit", "spend-settings-changed"   # keys of the surprises filed here
 
 
@@ -438,11 +441,13 @@ class Book:
         return {"a_day": round(a_day, 6), "by_month_end": round(gone + a_day * (end - now).total_seconds() / 86400, 6),
                 "runs_out_on": out.strftime("%Y-%m-%d") if out and out < end else None}
 
-    def unpriced(self, pipe: str) -> bool:
-        """The last finished session on this pipe did not say what it cost, and there is still no price for it."""
-        last = next((x for x in reversed(self.all) if x["pipe"] == pipe and not x.get("cut")
-                     and x["source"] != "none"), None)
-        return bool(last) and cost_of(last, self.set["prices"]) is None
+    def priced(self, pipe: str, model: str) -> bool:
+        """Can a limit hold a session on this pipe? When the program says what it costs (Claude Code), there is a price for
+        the pipe or for the model it will use, or recent sessions on it cost a known amount (the meter counts by those).
+        Otherwise its tokens would count as nothing against a limit."""
+        p, base = self.set["prices"], pipe.split(":")[0]
+        return (base in SAYS_COST or pipe in p or base in p or bool(model and model in p)
+                or self.rate(pipe, lambda x: 1) is not None)
 
 
 def money(n: float) -> str:
@@ -496,10 +501,11 @@ def gate(root: Path, member: str, pipe: str, model: str, url: str, request: str,
     session = b.set["limits"].get("session")
     if session is not None and pipe == "claude":
         out["hold"] = hold = min(hold, session)
-    if away and b.unpriced(pipe):
-        return {**out, "why": f"{pipe} does not say what a session costs, so no limit can hold it, and nobody is here to "
-                              f"watch. Set a price: organism spend price {pipe} --in N --out N"}
     scopes = b.scopes(member)
+    if (session is not None or (scopes and not talk)) and not b.priced(pipe, model):
+        return {**out, "why": f"{pipe} does not say what a session costs and has no price, so a limit that is set could "
+                              f"not hold it. Set a price: organism spend price {pipe} --in N --out N (dollars per million "
+                              "tokens)"}
     for s in () if talk else scopes:
         taken = f"{money(s['used'])} used" + (f" and {money(s['held'])} held for running sessions" if s["held"] else "")
         if s["left"] <= 0:

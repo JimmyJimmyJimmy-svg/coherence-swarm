@@ -122,6 +122,10 @@ for an open request. At 100% only root starts, and only when you start it. A day
 everything under it), stops whatever is billed. Work on a plan or on your own model goes on. Each start first holds back
 its likely cost, so several at once cannot all count on the same last dollars.
 
+**A limit holds only what it can count.** While any limit is set, a billed start on a pipe that does not say what a
+session costs (only Claude Code does), has no price for the pipe or its model, and has no recent session of known cost is
+refused with exit 5 and the command to set a price. Without that its tokens would count as nothing against the limit.
+
 **When a limit is used up under running sessions**, a small meter beside each one (`core/spend/meter.py`) acts. It asks
 the session to save and hand over, and stops it three minutes later. Raise the limit in that time and it goes on. The next
 session of that member is told that the last one was stopped, and where its log is. Lowering a limit works the same way,
@@ -135,7 +139,7 @@ once when it gets there, so it is asked at nine tenths of that. `ORGANISM_SPEND_
 
 **Timers and wake-ups wait until there is a monthly limit**, so that no bill grows while you are away. What you start
 yourself runs without one. If nothing of yours is billed by use, set `--month 0`: plans and local models run, and nothing
-that is billed does. A timer may not use a pipe whose cost cannot be counted. Cron is recognised; for other timers
+that is billed does. Cron is recognised; for other timers
 (systemd, a server) set `ORGANISM_UNATTENDED=1`. Set it to `0` for something cron starts but you steer.
 
 Only you change limits and prices: the command refuses sessions the kit started, and a file edited past it stops the
@@ -194,7 +198,7 @@ a model that hides what it does.
 
 **Cost.** Four sessions a lap, or more when one has to be repeated (three tries each). `--budget` holds for the whole triad and
 over all its laps; `organism spend limit --triad N` sets one for each triad that has none. A pipe that does not say what it
-costs counts only once it has a price. Scouts take turns when there is no room for all three, and each session has 90 minutes
+costs needs a price first: with a budget or a limit set, the triad does not open without one. Scouts take turns when there is no room for all three, and each session has 90 minutes
 (`ORGANISM_TRIAD_MAX_MIN`).
 
 It goes on by itself after every session; cron looks every five minutes after the ones that had to wait. Everything is in

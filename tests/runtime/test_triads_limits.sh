@@ -4,7 +4,7 @@ source "$(dirname "$0")/triads_lib.sh"
 
 # money, room, time
 play cheap <<<'{'"$SAME"',"c":[{"findings":[["Tents are stolen","file"]]}],"compare":['"${AGREE%\}}"',"led_nowhere":[["Tents are stolen","not the question"]]}]}'
-organism spend price codex --in 1 --out 1 >/dev/null; organism spend price gemini --in 1 --out 1 >/dev/null
+organism spend price codex --in 1 --out 1 >/dev/null; organism spend price gemini --in 1 --out 1 >/dev/null; organism spend price grok --in 1 --out 1 >/dev/null
 organism triad open cheap "${Q[@]}" "${CCG[@]}" --budget 0.5 >/dev/null
 check "a budget that is too small ends it" ends cheap
 check "and it says so" test "$(v cheap '"\(.outcome) \(.why) \(.cost.budget)"')" = "limit money 0.5"

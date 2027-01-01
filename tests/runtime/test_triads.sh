@@ -16,8 +16,11 @@ J
 dry="$(organism triad open tents "${Q[@]}" "${CCG[@]}" --budget 12 --dry-run)"
 check "a dry run says who, and what it may cost" contains "$dry" "3 makers (Anthropic, OpenAI, xAI)"
 check "and who compares" contains "$dry" "compared by gemini, which has no scout out"
-check "and that a silent pipe escapes the budget" contains "$dry" "codex and gemini do not say what a session costs"
+check "and that a silent pipe cannot be held by the budget" contains "$dry" "codex and grok and gemini do not say what a session costs"
 check "and sends nobody" test ! -e triads
+check_rc "so it does not open" 5 organism triad open tents "${Q[@]}" "${CCG[@]}" --budget 12
+check "and sends nobody" test ! -e triads/tents
+for p in codex grok gemini; do organism spend price $p --in 1 --out 1 >/dev/null; done
 check "three scouts go out" contains "$(organism triad open tents "${Q[@]}" "${CCG[@]}" --budget 12)" "3 of 3 scouts are out"
 check "the owner's request waits on the triad or its result" contains "$(organism request show "$R")" "tents-compare"
 check "it comes back by itself" ends tents

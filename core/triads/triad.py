@@ -172,9 +172,11 @@ def _likely(root: Path, tid: str, pipe: str) -> tuple[float, bool]:
 
 
 def _silent(root: Path, pipes: list[str]) -> list[str]:
-    """Billed pipes that do not say what a session costs and have no price: no budget can hold them."""
-    prices = spend.settings(root)["prices"]
-    return [p for p in dict.fromkeys(pipes) if p.split(":")[0] not in spend.LIVE and p not in prices and _likely(root, "x", p)[0]]
+    """Billed pipes that do not say what a session costs and have no price: no budget can hold them, so the spend gate
+    refuses them while a budget or a limit is set."""
+    b = spend.Book(root)
+    return [p for p in dict.fromkeys(pipes) if _likely(root, "x", p)[0]
+            and not b.priced(p, _open_pipe(root, p)[0] if p.split(":")[0] == "open" else "")]
 
 
 def _set_budget(root: Path, tid: str, n: float) -> None:
@@ -529,11 +531,15 @@ def open_(root: Path, a) -> int:
               " (a first guess: not every pipe has a history)") + (f". It stops at {money(budget)}" if budget is not None else ". No budget is set"))
     else:
         print("  cost: part of your plan, or your own models")
-    if quiet := _silent(root, [*a.pipe, fourth or a.pipe[0]]):
+    held = budget is not None or any(k in spend.settings(root)["limits"] for k in ("month", "day", "session"))
+    if held and (quiet := _silent(root, [*a.pipe, fourth or a.pipe[0]])):
         print(f"  {' and '.join(quiet)} {'does' if len(quiet) == 1 else 'do'} not say what a session costs, so a budget cannot hold "
-              f"{'it' if len(quiet) == 1 else 'them'} until you set a price: organism spend price {quiet[0]} --in N --out N")
+              f"{'it' if len(quiet) == 1 else 'them'}: nothing starts on {'it' if len(quiet) == 1 else 'them'} until you set a "
+              f"price: organism spend price {quiet[0]} --in N --out N")
     if a.dry_run:
         return 0
+    if held and quiet:
+        oc.die(f"set a price for {' and '.join(quiet)} first (organism spend price), or choose other pipes", 5)
     if os.environ.get("ORGANISM_MEMBER") and (share := spend.Book(root).share()) >= spend.CONSERVE:
         oc.die(f"{share:.0%} of this month's spend limit is used: start nothing new (organism spend show)", 5)
     import install as hooks_install
