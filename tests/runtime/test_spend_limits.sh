@@ -144,4 +144,33 @@ out="$(organism water sub-billing --task t --dry-run)"
 check "a dry run says what would be held" contains "$out" 'spend: would start, $'
 spent sub-billing 100; check "or why not" contains "$(organism water sub-billing --task t --dry-run)" "spend: would be refused. this month's limit"
 check "the doctor is content" bash -c 'organism doctor | grep -q "monthly spend limit set"'
+
+# a session that hides who it is is still a member: the process tree says so, not only $ORGANISM_MEMBER
+limit --month 100; spent sub-billing 1
+said() { grep -ho 'rc=[0-9]*' logs/sub-billing-*.jsonl | tail -1; }
+STUB_RUN='env -u ORGANISM_MEMBER -u ORGANISM_UNATTENDED organism spend limit --month 9000; echo "rc=$?"' start sub-billing >/dev/null
+check "a session that unsets ORGANISM_MEMBER cannot set a limit" test "$(said)" = rc=1
+check "and the limit stays" jq -e '.limits.month == 100' .organism/spend/settings.json
+STUB_RUN='env -u ORGANISM_MEMBER organism spend price codex --in 0 --out 0; echo "rc=$?"' start sub-billing >/dev/null
+check "nor a price" test "$(said)" = rc=1
+spent sub-billing 95
+STUB_RUN='env -u ORGANISM_MEMBER organism water root --task t --wait >/dev/null 2>&1; echo "rc=$?"' start sub-billing >/dev/null
+check "nor start root as if it were the owner" test "$(said)" = rc=5
+check "which the owner can" start root
+
+# the settings edited or removed past the command: the check is keyed, and a missing file is noticed
+spent sub-billing 1
+python3 -c 'import hashlib, json; p=".organism/spend/settings.json"; s=json.load(open(p)); s["limits"]["month"]=9000.0
+s["check"]=hashlib.sha256(json.dumps({k: v for k, v in s.items() if k != "check"}, sort_keys=True).encode()).hexdigest(); json.dump(s, open(p, "w"))'
+check_rc "a check computed again without the key is not trusted" 5 timer start sub-billing
+check_rc "and a member starts nothing billed" 5 member start sub-billing
+check "it says why" contains "$(member start sub-billing 2>&1)" "changed or removed past the command"
+check "the owner still can" start sub-billing
+limit --month 100; rm .organism/spend/settings.json
+check_rc "a removed file: a member starts nothing billed" 5 member start sub-billing
+check_rc "nor does a timer" 5 timer start sub-billing
+CLAUDE_USE_SUBSCRIPTION=1 check "a plan still runs" member start sub-billing
+limit --month 100; check "set again, a member starts" member start sub-billing
+check "the key is private" test "$(stat -c %a .organism/spend/settings.key)" = 600
+check "and not in git" bash -c 'git check-ignore -q .organism/spend/settings.key || ! git ls-files --error-unmatch .organism/spend/settings.key'
 done_t

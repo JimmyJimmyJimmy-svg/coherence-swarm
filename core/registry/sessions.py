@@ -5,7 +5,7 @@ session was started for, or null. proc_start is field 22 of /proc/<pid>/stat,
 so a recycled pid is not mistaken for the session (F-CT-12: check the process, not the record).
 A sandbox may hide every other process (Codex runs its commands in one). water.sh gives each session $ORGANISM_PID_NS,
 the process space it was started from; a command that finds itself in another one cannot check, so it believes the record.
-CLI (used by water.sh):  sessions.py alive <member> | register <member> <pid> <pipe> <log> [request] | prune | count
+CLI (used by water.sh):  sessions.py alive <member> | register <member> <pid> <pipe> <log> [request] | prune | count | caller
 """
 from __future__ import annotations
 
@@ -84,6 +84,30 @@ def register(root: Path, member: str, pid: int, pipe: str, log: str, request: st
     _rw(root, lambda d: ([e for e in d if is_alive(e)] + [entry], None))
 
 
+def _parent(pid: int) -> int:
+    try:
+        return int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[1])
+    except (OSError, IndexError, ValueError):
+        return 0
+
+
+def caller(root: Path) -> str | None:
+    """The member whose live session this process runs under: the nearest ancestor that is a registered session. It
+    reads the process tree, not the environment, so a session that unsets ORGANISM_MEMBER is still found. A process the
+    session started and then let go of (setsid and a double fork, so that init adopts it) is not: it catches mistakes,
+    not intent."""
+    if blind():
+        return None
+    live = {int(e.get("pid") or 0): e for e in alive(root)}
+    pid, seen = os.getppid(), set()
+    while pid > 1 and pid not in seen:
+        seen.add(pid)
+        if pid in live:
+            return live[pid].get("member")
+        pid = _parent(pid)
+    return None
+
+
 def main(argv: list[str]) -> int:
     root = oc.org_root()
     if not argv:
@@ -102,6 +126,9 @@ def main(argv: list[str]) -> int:
         return 0
     if cmd == "count":
         print(len(alive(root)))
+        return 0
+    if cmd == "caller":
+        print(caller(root) or "")
         return 0
     print(__doc__, file=sys.stderr)
     return 2

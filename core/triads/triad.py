@@ -711,7 +711,7 @@ def follow(root: Path, tid: str, n: int, way: str) -> int:
 
 
 def more(root: Path, tid: str, laps: int, budget: float) -> int:
-    if budget and os.environ.get("ORGANISM_MEMBER"):
+    if budget and spend.member_here(root):
         oc.die("only the owner gives a triad more money: tell them the command")
     with _locked(root, tid):
         t = load(root, tid)

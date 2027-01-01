@@ -142,8 +142,15 @@ yourself runs without one. If nothing of yours is billed by use, set `--month 0`
 that is billed does. Cron is recognised; for other timers
 (systemd, a server) set `ORGANISM_UNATTENDED=1`. Set it to `0` for something cron starts but you steer.
 
-Only you change limits and prices: the command refuses sessions the kit started, and a file edited past it stops the
-timers and files a surprise. It is a guard, not a vault, because members have a shell on the same machine.
+Only you change limits and prices: the command refuses sessions the kit started, by `$ORGANISM_MEMBER` and by the
+process tree, so a session that unsets the variable is still refused. The file is signed with a key of its own
+(`.organism/spend/settings.key`); edited or removed past the command, it stops the timers and every billed start except
+yours, and files a surprise, until you set the limits again.
+
+**These limits catch mistakes, not intent.** Members run as your user, with a shell. A session that sets out to can read
+the key, edit the ledger or the holds, or start an agent program outside `organism water`, where nothing counts it. Set
+a hard spending limit with each provider as well (Anthropic Console, OpenAI, Google, xAI): that is the one a session
+cannot change.
 
 What it does not do:
 

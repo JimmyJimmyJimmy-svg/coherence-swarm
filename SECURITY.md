@@ -16,8 +16,16 @@ disclosure date with you (normally within 90 days) and credit you unless you pre
   else, never prints them, and never sends them anywhere except the service they belong to.
 - Smoke tests are read-only by default. Anything that writes, sends or deploys needs an explicit flag
   (`--write`, `--send`, `--deploy`). Payment smokes refuse live keys unless you pass `--allow-live`.
-- Agent sessions run with your agent CLI's permissions. Running them unattended (`--dangerously-skip-permissions` or
-  equivalent) is your decision: run the organism as its own OS user on a box you are willing to let agents change.
+- Agent sessions run unattended with your agent CLI's permissions: the claude pipe passes
+  `--dangerously-skip-permissions` and the grok pipe `--always-approve` on every start, because nobody is there to
+  answer a prompt. Run the organism as its own OS user on a box you are willing to let agents change.
+
+## What the spend limits do, and what they do not
+
+`organism spend limit` refuses starts and stops sessions when a limit is used up (docs/OPERATIONS.md). It catches
+mistakes, not intent. Every member runs as the same OS user as you, so a session that sets out to can read the key the
+limits are signed with, edit the ledger, or start an agent CLI outside `organism water`, where nothing counts it. Set a
+hard spending limit with each provider you use; that is the limit a session cannot change.
 
 ## Scope
 

@@ -16,7 +16,9 @@ where the cost comes from:
   unknown    tokens but no price: never counted as free, listed apart; a price set later counts it after all
 While any limit is set, a billed start on a pipe that does not say what it costs (only Claude Code does), has no price
 and no recent session of known cost is refused: its tokens could not be counted against the limit.
-Limits (.organism/spend/settings.json). Only the owner sets them: the command refuses sessions the kit started.
+Limits (.organism/spend/settings.json, signed with .organism/spend/settings.key). Only the owner sets them: the command
+refuses sessions the kit started, by $ORGANISM_MEMBER and by the process tree. Edited or removed past the command, they
+stop timers and every billed start but the owner's until they are set again.
   month      75%: members open no new loops. 90%: members and timers start work only for an open request. 100%: only
              root starts, and only when the owner starts it.
   day, member (with everything under it)   nothing that is billed starts once it is used up.
@@ -29,17 +31,21 @@ Limits (.organism/spend/settings.json). Only the owner sets them: the command re
 Each start holds back its likely cost first (the dearest of the member's last five, or the usual one for its program),
 so that several starts at once cannot all count on the same last dollars. `organism water` exits with 5 when a limit refuses a start.
 A start is unattended when $ORGANISM_UNATTENDED is 1 or cron is among its parents; set the variable in other timers.
-Not seen: sessions you open yourself in a terminal. Set a hard limit with each provider as well.
+Not seen: sessions you open yourself in a terminal. These limits catch mistakes, not intent: members run as your user,
+so a session that sets out to can read the key, edit the ledger or start a program outside the kit. Set a hard limit with
+each provider as well; that is the one a session cannot change.
 """
 from __future__ import annotations
 
 import argparse
 import fcntl
 import hashlib
+import hmac
 import ipaddress
 import json
 import math
 import os
+import secrets
 import sys
 import time
 from contextlib import contextmanager
@@ -116,22 +122,41 @@ def note(root: Path, f: Path, **what) -> dict | None:
     return None
 
 
-def _sum_of(s: dict) -> str:
-    return hashlib.sha256(json.dumps({k: v for k, v in s.items() if k != "check"}, sort_keys=True).encode()).hexdigest()
+def _key(root: Path, make: bool = False) -> bytes | None:
+    """The key the settings are signed with (.organism/spend/settings.key, mode 600, never in git or a plain backup)."""
+    f = root / ".organism" / "spend" / "settings.key"
+    if make and not f.exists():
+        home(root)
+        fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as fh:
+            fh.write(secrets.token_hex(32) + "\n")
+    try:
+        k = f.read_text().strip().encode()
+    except OSError:
+        return None
+    return k if len(k) >= 32 else None
+
+
+def _sum_of(s: dict, key: bytes) -> str:
+    return hmac.new(key, json.dumps({k: v for k, v in s.items() if k != "check"}, sort_keys=True).encode(),
+                    hashlib.sha256).hexdigest()
 
 
 def settings(root: Path) -> dict:
-    """limits and prices, and `trusted`: False when the file was edited past the command."""
+    """limits and prices, and `trusted`: False when the file was edited, or removed, past the command. The check is keyed,
+    so it cannot simply be computed again; a member can still read the key, because it runs as you (see member_here)."""
     p = root / ".organism" / "spend" / "settings.json"
-    s = pil.read_json(p)
-    ok = isinstance(s, dict) and s.get("check") == _sum_of(s)
+    s, key = pil.read_json(p), _key(root)
+    if not p.exists() and key is None and not (root / ".organism" / "spend" / "settings.key").exists():
+        return {"limits": {}, "prices": {}, "trusted": True}        # never set
+    ok = isinstance(s, dict) and key is not None and hmac.compare_digest(str(s.get("check")), _sum_of(s, key))
     s = s if isinstance(s, dict) else {}
-    return {"limits": s.get("limits") or {}, "prices": s.get("prices") or {}, "trusted": ok or not p.exists()}
+    return {"limits": s.get("limits") or {}, "prices": s.get("prices") or {}, "trusted": ok}
 
 
 def _save(root: Path, s: dict) -> None:
     s = {"currency": "USD", "limits": s["limits"], "prices": s["prices"], "set_at": oc.utc_now()}
-    pil.write_json(home(root) / "settings.json", {**s, "check": _sum_of(s)})
+    pil.write_json(home(root) / "settings.json", {**s, "check": _sum_of(s, _key(root, make=True))})
     import surprise
     surprise.integrate(root, CHANGED, "set again with organism spend")
     if "month" in s["limits"]:
@@ -293,6 +318,12 @@ def _env_file(root: Path) -> dict:
     except OSError:
         return {}
     return {m[1]: v for m in map(oc._ENV_LINE.match, lines) if m and (v := m[2].strip().strip("\"'"))}
+
+
+def member_here(root: Path) -> str | None:
+    """The member this command runs for, or None for the owner: $ORGANISM_MEMBER, or else a member session found among
+    the process's parents (sessions.caller), so that unsetting the variable does not make a session the owner."""
+    return os.environ.get("ORGANISM_MEMBER") or sessions.caller(root)
 
 
 def unattended() -> bool:
@@ -487,12 +518,15 @@ def gate(root: Path, member: str, pipe: str, model: str, url: str, request: str,
     away, pays = unattended(), billing(root, pipe, url, model)
     billed = pays not in ("plan", "local")
     hold, source = b.likely(member, pipe) if billed else (0.0, "history")
-    owner = not away and not os.environ.get("ORGANISM_MEMBER")
+    owner = not away and not member_here(root)
     talk = owner and reg.must_get(b.registry, member)["kind"] == "root"
     out = {"why": "", "hold": hold, "hold_from": source, "cap": None, "cap_of": "-", "billing": pays, "unattended": away,
            "talk": talk}
     if away and (why := timers_wait(b.set)):
         return {**out, "why": why}
+    if not b.set["trusted"] and not owner and pays not in ("plan", "local"):
+        return {**out, "why": "the spend limits were changed or removed past the command, so only the owner starts billed "
+                              "work until they are set again: organism spend limit --month N"}
     if not billed:
         return out
     session = b.set["limits"].get("session")
@@ -627,8 +661,8 @@ def _amount(v: str) -> float | None:
     return n
 
 
-def _owner_only() -> None:
-    if os.environ.get("ORGANISM_MEMBER"):
+def _owner_only(root: Path) -> None:
+    if member_here(root):
         oc.die("only the owner changes limits and prices. Ask for it: write a wall to your parent, or tell the owner")
 
 
@@ -654,7 +688,7 @@ def main(argv: list[str]) -> int:
         who = a.pop("member")
         s = settings(root)
         if a or who:
-            _owner_only()
+            _owner_only(root)
             r = reg.load(root)
             new = {**{k: v for k, v in s["limits"].items() if k != "members"}, **a}
             people = dict(s["limits"].get("members") or {})
@@ -685,7 +719,7 @@ def main(argv: list[str]) -> int:
         for f in ("in", "out", "cached", "written"):
             ap.add_argument(f"--{f}", type=_amount, default=None, metavar="N")
         a = vars(ap.parse_args(rest))
-        _owner_only()
+        _owner_only(root)
         s, name = settings(root), a["name"]
         if a["remove"]:
             s["prices"].pop(name, None)
