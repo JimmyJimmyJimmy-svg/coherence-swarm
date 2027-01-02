@@ -13,6 +13,7 @@ play tents <<'J'
    "led_nowhere":[["Tents are blue","the colour does not matter"]]},
   {"open":[["Does anybody rent a tent a second time?",[["They come back",["ask for tents","Nine in ten","Most would rent"],"Buy ten tents"],["They do not",["rents a tent twice","buy their own"],"Sell used tents"]],"Lend ten tents, ask in spring"]]}]}
 J
+for p in codex grok gemini; do organism spend price $p --remove >/dev/null; done     # as if no price had been set
 dry="$(organism triad open tents "${Q[@]}" "${CCG[@]}" --budget 12 --dry-run)"
 check "a dry run says who, and what it may cost" contains "$dry" "3 makers (Anthropic, OpenAI, xAI)"
 check "and who compares" contains "$dry" "compared by gemini, which has no scout out"

@@ -190,7 +190,8 @@ def _set_budget(root: Path, tid: str, n: float) -> None:
 
 # --- starting sessions ---
 
-STEPPING = False   # `organism triad step`: cron, or the end of a session, moves the triad on; nobody is watching
+WATCHED = False    # set by the commands someone runs (open, more, show, ...). Starts from `organism triad step` (cron)
+                   # or from a meter at the end of a session are unattended: nobody is watching them
 
 
 def _start(root: Path, t: dict, seat: str, pipe: str, brief: str) -> tuple[int, str]:
@@ -198,7 +199,7 @@ def _start(root: Path, t: dict, seat: str, pipe: str, brief: str) -> tuple[int, 
     oc.atomic_write(f, brief)
     keys = {k for k in spend._env_file(root) if re.search(r"KEY|TOKEN|SECRET", k)}      # of the session that has just ended;
     gone = {*keys, "ORGANISM_REQUEST", "WATERING_DOMAIN", "ORGANISM_PIPE_USED"}         # the gate reads the right ones again
-    away = t["unattended"] or (STEPPING or spend.unattended())
+    away = t["unattended"] or not WATCHED or spend.unattended()
     env = {**{k: v for k, v in os.environ.items() if k not in gone}, "ORGANISM_ROOT": str(root), "ORGANISM_MEMBER": "root",
            "ORGANISM_UNATTENDED": "1" if away else "0"}
     p = subprocess.run(["bash", str(KIT / "core" / "water" / "water.sh"), member(t["id"], seat), "--task-file", str(f), "--pipe", pipe,
@@ -816,9 +817,9 @@ def main(argv: list[str]) -> int:
             print(f"{v['id']:<17} {v['status']:<7} {headline(v)}")
         print(f"triads: {len(rows)}")
         return 0
+    global WATCHED
+    WATCHED = cmd != "step"
     if cmd == "step":
-        global STEPPING
-        STEPPING = True
         ap.add_argument("id", nargs="?")
         a = ap.parse_args(rest)
         for t in [load(root, a.id)] if a.id else every(root):

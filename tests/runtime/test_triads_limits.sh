@@ -32,6 +32,14 @@ check "a session that takes too long is stopped and tried again" is long '.laps[
 organism triad close long >/dev/null
 check "closing one that is out stops it" bash -c "sleep 0.5; [[ \"\$(organism status long-b)\" == *live=-* ]] && jq -e '.outcome == \"stopped\"' triads/long/triad.json"
 check "nothing is left running" bash -c "sleep 0.5; [[ -z \"\$(organism registry list >/dev/null; python3 -B '$T_KIT/core/registry/sessions.py' alive)\" ]]"
+# the end of a scout's session moves the triad on, with nobody watching: without a monthly limit the next start waits
+organism spend limit --month none >/dev/null
+play nl <<<'{"a":[{"findings":[["A laundry cleans a tent cheaply","file"]]}],"b":[{"findings":[["Tents are stolen","file"]]}],"c":[{"findings":[["x","file"]]}],"compare":[{}]}'
+check "the owner opens it without a limit" contains "$(organism triad open nl "${Q[@]}" "${CCG[@]}")" "3 of 3 scouts are out"
+wait_for nl '[.laps[0].scouts[].state] == ["in","in","in"]'; sleep 1
+check "what the end of a session starts waits for a monthly limit" bash -c "grep refused_spend logs/water_audit.jsonl | grep -q '\"member\": \"nl-' && jq -e '.laps[0].compare.state == \"waiting\"' triads/nl/triad.json"
+organism triad close nl >/dev/null; organism spend limit --month 1000 >/dev/null
+
 # a triad the owner opened is not watched when cron or the end of a session moves it on: those starts are unattended
 play away <<<'{"a":[{"findings":[["A laundry cleans a tent cheaply","file"]]}],"b":[{"findings":[["Tents are stolen","file"]]}],"c":[{"findings":[["x","file"]]}],"compare":[{}]}'
 ORGANISM_MAX_SESSIONS=0 organism triad open away "${Q[@]}" "${CCG[@]}" >/dev/null 2>&1
