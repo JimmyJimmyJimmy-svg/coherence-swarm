@@ -592,7 +592,7 @@ def _count(makers: list) -> str:
 # --- reading ---
 
 def view(root: Path, t: dict) -> dict:
-    """What there is to show. Lotus reads this (organism triad show --json)."""
+    """What there is to show; front-ends read it as organism triad show --json."""
     lap, f, base = t["laps"][-1], t["findings"], f"{root.resolve()}/"
     judges = [x["compare"] for x in t["laps"] if x["compare"]["state"] == "in"]
     out_makers = {s.get("maker") for x in t["laps"] for s in x["scouts"].values()}
