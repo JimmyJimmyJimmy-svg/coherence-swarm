@@ -170,12 +170,21 @@ limit --month 100; rm .organism/spend/settings.json
 check_rc "a removed file: a member starts nothing billed" 5 member start sub-billing
 check_rc "nor does a timer" 5 timer start sub-billing
 CLAUDE_USE_SUBSCRIPTION=1 check "a plan still runs" member start sub-billing
+limit --month 100; rm -r .organism/spend
+check_rc "the whole folder removed: still not 'never set'" 5 member start sub-billing
 limit --month 100; check "set again, a member starts" member start sub-billing
+echo short > .organism/spend/settings.key
+check_rc "a broken key: not trusted" 5 member start sub-billing
+check "and the owner repairs it by setting the limit" bash -c 'organism spend limit --month 100 >/dev/null && ORGANISM_MEMBER=steward-ops organism water sub-billing --task t --wait >/dev/null'
+cp .organism/run/pid_ns "$T_TMP/ns"; echo 'pid:[1]' > .organism/run/pid_ns     # as seen from a sandbox that hides processes
+check_rc "in another process space nobody is the owner" 1 organism spend limit --month 9000
+check "and it says so" contains "$(organism spend limit --month 9000 2>&1)" "only the owner"
+cp "$T_TMP/ns" .organism/run/pid_ns
 check "the key is private" test "$(stat -c %a .organism/spend/settings.key)" = 600
 check "a session whose spend record cannot be written does not run on" bash -c 'rm -rf .organism/run/spend; touch .organism/run/spend
   STUB_SLEEP=30 organism water sub-billing --task t >/dev/null 2>&1; rc=$?; rm -f .organism/run/spend; [[ $rc == 6 ]]'
 pid="$(grep stopped_no_meter logs/water_audit.jsonl | tail -1 | jq -r .pid)"
 check "it is stopped" bash -c "[[ -n '$pid' && '$pid' != null ]] && ! kill -0 $pid 2>/dev/null"
 check "and nothing is left live" bash -c "organism status sub-billing | grep -q 'live=-'"
-check "and not in git" bash -c 'git check-ignore -q .organism/spend/settings.key || ! git ls-files --error-unmatch .organism/spend/settings.key'
+check "and not in git" bash -c 'git init -q . && git add -A && ! git ls-files | grep -q settings.key'
 done_t

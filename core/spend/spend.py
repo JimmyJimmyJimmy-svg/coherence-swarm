@@ -74,8 +74,9 @@ NO_LIMIT, CHANGED = "spend-no-limit", "spend-settings-changed"   # keys of the s
 
 def home(root: Path) -> Path:
     d = root / ".organism" / "spend"
-    if not (d / ".gitignore").exists():
-        oc.atomic_write(d / ".gitignore", "ledger.jsonl\n")
+    g = d / ".gitignore"
+    if (g.read_text() if g.exists() else "") != "ledger.jsonl\nsettings.key\n":
+        oc.atomic_write(g, "ledger.jsonl\nsettings.key\n")
     return d
 
 
@@ -123,18 +124,29 @@ def note(root: Path, f: Path, **what) -> dict | None:
 
 
 def _key(root: Path, make: bool = False) -> bytes | None:
-    """The key the settings are signed with (.organism/spend/settings.key, mode 600, never in git or a plain backup)."""
+    """The key the settings are signed with (.organism/spend/settings.key, mode 600, git-ignored, left out of a plain
+    backup). make: the owner is saving, so a missing or broken key is replaced."""
     f = root / ".organism" / "spend" / "settings.key"
-    if make and not f.exists():
+
+    def read() -> bytes | None:
+        try:
+            k = f.read_text().strip().encode()
+        except OSError:
+            return None
+        return k if len(k) >= 32 else None
+    if make and read() is None:
         home(root)
-        fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        tmp = f.with_name(f".settings.key.{os.getpid()}")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w") as fh:
             fh.write(secrets.token_hex(32) + "\n")
-    try:
-        k = f.read_text().strip().encode()
-    except OSError:
-        return None
-    return k if len(k) >= 32 else None
+        os.replace(tmp, f)
+    return read()
+
+
+def _ever_set(root: Path) -> bool:
+    """organism.json remembers that limits were once set, so removing .organism/spend is not taken for 'never set'."""
+    return bool((pil.read_json(root / ".organism" / "organism.json") or {}).get("spend_limits_set_at"))
 
 
 def _sum_of(s: dict, key: bytes) -> str:
@@ -147,7 +159,8 @@ def settings(root: Path) -> dict:
     so it cannot simply be computed again; a member can still read the key, because it runs as you (see member_here)."""
     p = root / ".organism" / "spend" / "settings.json"
     s, key = pil.read_json(p), _key(root)
-    if not p.exists() and key is None and not (root / ".organism" / "spend" / "settings.key").exists():
+    if not p.exists() and key is None and not (root / ".organism" / "spend" / "settings.key").exists() \
+            and not _ever_set(root):
         return {"limits": {}, "prices": {}, "trusted": True}        # never set
     ok = isinstance(s, dict) and key is not None and hmac.compare_digest(str(s.get("check")), _sum_of(s, key))
     s = s if isinstance(s, dict) else {}
@@ -157,6 +170,9 @@ def settings(root: Path) -> dict:
 def _save(root: Path, s: dict) -> None:
     s = {"currency": "USD", "limits": s["limits"], "prices": s["prices"], "set_at": oc.utc_now()}
     pil.write_json(home(root) / "settings.json", {**s, "check": _sum_of(s, _key(root, make=True))})
+    o = root / ".organism" / "organism.json"
+    if isinstance(me := pil.read_json(o), dict) and not me.get("spend_limits_set_at"):
+        pil.write_json(o, {**me, "spend_limits_set_at": s["set_at"]})
     import surprise
     surprise.integrate(root, CHANGED, "set again with organism spend")
     if "month" in s["limits"]:
@@ -322,8 +338,12 @@ def _env_file(root: Path) -> dict:
 
 def member_here(root: Path) -> str | None:
     """The member this command runs for, or None for the owner: $ORGANISM_MEMBER, or else a member session found among
-    the process's parents (sessions.caller), so that unsetting the variable does not make a session the owner."""
-    return os.environ.get("ORGANISM_MEMBER") or sessions.caller(root)
+    the process's parents (sessions.caller), so that unsetting the variable does not make a session the owner. A command
+    in another process space than the organism's (.organism/run/pid_ns) counts as a member too."""
+    if who := os.environ.get("ORGANISM_MEMBER") or sessions.caller(root):
+        return who
+    # Where the organism's processes are hidden (a sandbox such as Codex's), the tree cannot be read: fail closed.
+    return "a sandboxed session" if sessions.elsewhere(root) else None
 
 
 def unattended() -> bool:

@@ -139,14 +139,17 @@ through the hook. The others have no hook for it, so they only get the time. Cla
 once when it gets there, so it is asked at nine tenths of that. `ORGANISM_SPEND_GRACE_S` changes the three minutes.
 
 **Timers and wake-ups wait until there is a monthly limit**, so that no bill grows while you are away. What you start
-yourself runs without one. If nothing of yours is billed by use, set `--month 0`: plans and local models run, and nothing
-that is billed does. Cron is recognised; for other timers
+yourself runs without one. If nothing of yours is billed by use, set `--month 0` (with `CLAUDE_USE_SUBSCRIPTION=1` when
+Claude Code runs on your subscription): plans and local models run, and nothing that is billed does. Cron is recognised; for other timers
 (systemd, a server) set `ORGANISM_UNATTENDED=1`. Set it to `0` for something cron starts but you steer.
 
 Only you change limits and prices: the command refuses sessions the kit started, by `$ORGANISM_MEMBER` and by the
-process tree, so a session that unsets the variable is still refused. The file is signed with a key of its own
-(`.organism/spend/settings.key`); edited or removed past the command, it stops the timers and every billed start except
-yours, and files a surprise, until you set the limits again.
+process tree, so a session that unsets the variable is still refused, and so is any command that runs where the
+organism's processes are hidden (a sandbox; `.organism/run/pid_ns` records the organism's own process space, delete it
+after moving the organism to another machine or container). The file is signed with a key of its own
+(`.organism/spend/settings.key`, git-ignored); edited or removed past the command, even with the whole
+`.organism/spend` folder, it stops the timers and every billed start except yours, and files a surprise, until you set
+the limits again. A plain backup leaves the key out, so after restoring one, set the limits again.
 
 **These limits catch mistakes, not intent.** Members run as your user, with a shell. A session that sets out to can read
 the key, edit the ledger or the holds, or start an agent program outside `organism water`, where nothing counts it. Set
@@ -156,6 +159,8 @@ cannot change.
 What it does not do:
 
 - It does not see sessions you open yourself, such as Claude Code in a terminal.
+- Root, when you start it yourself on a pipe with no price, is not refused, and what it costs is not known: it counts as
+  nothing against the month until you set a price.
 - It cannot be exact: a session may go over by what it uses in those three minutes, and what runs is an estimate until
   the program reports its cost at the end.
 - It counts months and days in UTC and money in US dollars, as the programs report it.

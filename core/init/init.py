@@ -61,6 +61,10 @@ def main(argv: list[str]) -> int:
              "binder": a.binder, "owns": ["**"], "created_at": now, "status": "ACTIVE", "certification": None}
     oc.atomic_write(root / ".organism" / "registry.json", json.dumps({"schema": 1, "members": [rootm]}, indent=2) + "\n")
 
+    try:   # the organism's process space: a command in another one (a sandbox) cannot see the sessions (sessions.py)
+        oc.atomic_write(root / ".organism" / "run" / "pid_ns", os.readlink("/proc/self/ns/pid") + "\n")
+    except OSError:
+        pass
     key = root / ".organism" / "urgent_hmac.key"
     if not key.exists():
         fd = os.open(key, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)

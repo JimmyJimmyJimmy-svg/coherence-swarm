@@ -5,6 +5,7 @@
 logs/
 .organism/run/
 .organism/urgent_hmac.key
+.organism/spend/settings.key
 walls/consumed/
 *.tmp.*
 __pycache__/

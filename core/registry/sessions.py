@@ -42,6 +42,19 @@ def blind() -> bool:
         return bool(home)
 
 
+def elsewhere(root: Path) -> bool:
+    """True when this process runs in another process space than the organism's own, as a sandboxed session does, even
+    with $ORGANISM_PID_NS unset: water.sh records the organism's in .organism/run/pid_ns when the owner or cron starts it.
+    If you move the organism to another machine or container, delete that file; the next start writes it again."""
+    if blind():
+        return True
+    try:
+        home = (root / ".organism" / "run" / "pid_ns").read_text().strip()
+        return bool(home) and os.readlink("/proc/self/ns/pid") != home
+    except OSError:
+        return False
+
+
 def is_alive(e: dict) -> bool:
     if blind():
         return True
@@ -96,7 +109,7 @@ def caller(root: Path) -> str | None:
     reads the process tree, not the environment, so a session that unsets ORGANISM_MEMBER is still found. A process the
     session started and then let go of (setsid and a double fork, so that init adopts it) is not: it catches mistakes,
     not intent."""
-    if blind():
+    if elsewhere(root):
         return None
     live = {int(e.get("pid") or 0): e for e in alive(root)}
     pid, seen = os.getppid(), set()
