@@ -5,7 +5,7 @@ session was started for, or null. proc_start is field 22 of /proc/<pid>/stat,
 so a recycled pid is not mistaken for the session (F-CT-12: check the process, not the record).
 A sandbox may hide every other process (Codex runs its commands in one). water.sh gives each session $ORGANISM_PID_NS,
 the process space it was started from; a command that finds itself in another one cannot check, so it believes the record.
-CLI (used by water.sh):  sessions.py alive <member> | register <member> <pid> <pipe> <log> [request] | prune | count | caller
+CLI (used by water.sh):  sessions.py alive <member> | register <member> <pid> <pipe> <log> [request] | prune | count | caller | mark-home
 """
 from __future__ import annotations
 
@@ -44,8 +44,9 @@ def blind() -> bool:
 
 def elsewhere(root: Path) -> bool:
     """True when this process runs in another process space than the organism's own, as a sandboxed session does, even
-    with $ORGANISM_PID_NS unset: water.sh records the organism's in .organism/run/pid_ns when the owner or cron starts it.
-    If you move the organism to another machine or container, delete that file; the next start writes it again."""
+    with $ORGANISM_PID_NS unset. .organism/run/pid_ns holds the organism's; `organism water` and `organism doctor`,
+    run by the owner or cron (outside any session), write it again, so a restarted container heals on the next one.
+    Catches mistakes, not intent: a session that unsets its variables and runs those can rewrite it."""
     if blind():
         return True
     try:
@@ -53,6 +54,24 @@ def elsewhere(root: Path) -> bool:
         return bool(home) and os.readlink("/proc/self/ns/pid") != home
     except OSError:
         return False
+
+
+def mark_home(root: Path) -> None:
+    """Record this process's space as the organism's, when it runs outside any session (the owner or cron)."""
+    if os.environ.get("ORGANISM_PID_NS") or os.environ.get("ORGANISM_STARTER") or os.environ.get("ORGANISM_MEMBER"):
+        return
+    try:
+        ns = os.readlink("/proc/self/ns/pid")
+    except OSError:
+        return
+    f = root / ".organism" / "run" / "pid_ns"
+    try:
+        if f.read_text().strip() == ns:
+            return
+    except OSError:
+        pass
+    f.parent.mkdir(parents=True, exist_ok=True)
+    oc.atomic_write(f, ns + "\n")
 
 
 def is_alive(e: dict) -> bool:
@@ -139,6 +158,9 @@ def main(argv: list[str]) -> int:
         return 0
     if cmd == "count":
         print(len(alive(root)))
+        return 0
+    if cmd == "mark-home":
+        mark_home(root)
         return 0
     if cmd == "caller":
         print(caller(root) or "")

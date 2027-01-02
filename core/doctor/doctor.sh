@@ -24,6 +24,7 @@ for c in gpg crontab; do command -v "$c" >/dev/null 2>&1 && ok "$c (optional)" |
 
 ROOT=""
 if ROOT="$(org_root 2>/dev/null)"; then :; else ROOT=""; fi
+[[ -z "$ROOT" ]] || ORGANISM_ROOT="$ROOT" $PY "$KIT/core/registry/sessions.py" mark-home 2>/dev/null || true
 # same rule as lib/common.sh load_env: a key counts as set when some line gives it a non-empty value (quotes/space trimmed)
 envhas() { [[ -n "$ROOT" && -f "$ROOT/.env" ]] && grep -Eq "^[[:space:]]*(export[[:space:]]+)?$1=[[:space:]]*[\"']?[^[:space:]\"']" "$ROOT/.env"; }
 

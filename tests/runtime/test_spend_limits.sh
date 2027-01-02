@@ -179,7 +179,12 @@ check "and the owner repairs it by setting the limit" bash -c 'organism spend li
 cp .organism/run/pid_ns "$T_TMP/ns"; echo 'pid:[1]' > .organism/run/pid_ns     # as seen from a sandbox that hides processes
 check_rc "in another process space nobody is the owner" 1 organism spend limit --month 9000
 check "and it says so" contains "$(organism spend limit --month 9000 2>&1)" "only the owner"
-cp "$T_TMP/ns" .organism/run/pid_ns
+check "and says how the owner gets back" contains "$(organism spend limit --month 9000 2>&1)" "run organism doctor once"
+organism doctor >/dev/null 2>&1
+check "the owner's doctor records the organism's process space again" organism spend limit --month 100
+echo 'pid:[1]' > .organism/run/pid_ns; organism water sub-billing --task t --wait >/dev/null
+check "and so does the owner's next start" organism spend limit --month 100
+rm "$T_TMP/ns"
 check "the key is private" test "$(stat -c %a .organism/spend/settings.key)" = 600
 check "a session whose spend record cannot be written does not run on" bash -c 'rm -rf .organism/run/spend; touch .organism/run/spend
   STUB_SLEEP=30 organism water sub-billing --task t >/dev/null 2>&1; rc=$?; rm -f .organism/run/spend; [[ $rc == 6 ]]'

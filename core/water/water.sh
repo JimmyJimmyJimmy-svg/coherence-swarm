@@ -158,6 +158,7 @@ if declare -F "prepare_$BASE" >/dev/null; then why="$("prepare_$BASE" "$ROOT" "$
 
 mkdir -p "$ROOT/logs" "$ROOT/.organism/run"
 SESS="$KIT/core/registry/sessions.py"
+$PY "$SESS" mark-home || true     # outside any session: this is the organism's process space (sessions.py elsewhere)
 audit() {  # audit <event> [pid] [rc]
   $PY - "$ROOT/logs/water_audit.jsonl" "$1" "$MEMBER" "$PIPE" "${MODEL:-}" "${2:-}" "${3:-}" "$LOG" "$REQUEST" <<'PY'
 import json, sys, time
@@ -197,9 +198,6 @@ fi
 export_from_env "${DISPATCH_KEYS[@]}"
 export ORGANISM_MEMBER="$MEMBER" WATERING_DOMAIN="$MEMBER" ORGANISM_PIPE_USED="$PIPE"
 if [[ -n "$REQUEST" ]]; then export ORGANISM_REQUEST="$REQUEST"; else unset ORGANISM_REQUEST; fi
-if [[ -z "${ORGANISM_PID_NS:-}" && -z "${ORGANISM_STARTER:-}" && ! -s "$ROOT/.organism/run/pid_ns" ]]; then
-  readlink /proc/self/ns/pid > "$ROOT/.organism/run/pid_ns" 2>/dev/null || true   # the organism's process space (sessions.py elsewhere)
-fi
 export PATH="$KIT/bin:$PATH" ORGANISM_PID_NS; ORGANISM_PID_NS="$(readlink /proc/self/ns/pid 2>/dev/null || true)"
 cd "$MDIR"
 STARTER=""

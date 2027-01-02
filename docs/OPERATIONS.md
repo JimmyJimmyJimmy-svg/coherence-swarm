@@ -145,8 +145,8 @@ Claude Code runs on your subscription): plans and local models run, and nothing 
 
 Only you change limits and prices: the command refuses sessions the kit started, by `$ORGANISM_MEMBER` and by the
 process tree, so a session that unsets the variable is still refused, and so is any command that runs where the
-organism's processes are hidden (a sandbox; `.organism/run/pid_ns` records the organism's own process space, delete it
-after moving the organism to another machine or container). The file is signed with a key of its own
+organism's processes are hidden (a sandbox; `.organism/run/pid_ns` records the organism's own process space, and your next
+`organism water` or `organism doctor` outside any session records it again, say after a container restart). The file is signed with a key of its own
 (`.organism/spend/settings.key`, git-ignored); edited or removed past the command, even with the whole
 `.organism/spend` folder, it stops the timers and every billed start except yours, and files a surprise, until you set
 the limits again. A plain backup leaves the key out, so after restoring one, set the limits again.

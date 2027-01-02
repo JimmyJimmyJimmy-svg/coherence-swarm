@@ -75,8 +75,9 @@ NO_LIMIT, CHANGED = "spend-no-limit", "spend-settings-changed"   # keys of the s
 def home(root: Path) -> Path:
     d = root / ".organism" / "spend"
     g = d / ".gitignore"
-    if (g.read_text() if g.exists() else "") != "ledger.jsonl\nsettings.key\n":
-        oc.atomic_write(g, "ledger.jsonl\nsettings.key\n")
+    have = g.read_text().splitlines() if g.exists() else []
+    if missing := [x for x in ("ledger.jsonl", "settings.key") if x not in have]:
+        oc.atomic_write(g, "".join(f"{x}\n" for x in [*have, *missing]))
     return d
 
 
@@ -135,9 +136,8 @@ def _key(root: Path, make: bool = False) -> bytes | None:
             return None
         return k if len(k) >= 32 else None
     if make and read() is None:
-        home(root)
-        tmp = f.with_name(f".settings.key.{os.getpid()}")
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        import tempfile
+        fd, tmp = tempfile.mkstemp(dir=home(root), prefix=".settings.key.")     # O_EXCL, mode 600
         with os.fdopen(fd, "w") as fh:
             fh.write(secrets.token_hex(32) + "\n")
         os.replace(tmp, f)
@@ -682,6 +682,10 @@ def _amount(v: str) -> float | None:
 
 
 def _owner_only(root: Path) -> None:
+    if member_here(root) == "a sandboxed session":
+        oc.die("only the owner changes limits and prices, and this runs in another process space than the organism's "
+               "(.organism/run/pid_ns), as a sandboxed session does. If you are the owner, outside any session (say, after "
+               "a container restart), run organism doctor once; it records this one")
     if member_here(root):
         oc.die("only the owner changes limits and prices. Ask for it: write a wall to your parent, or tell the owner")
 

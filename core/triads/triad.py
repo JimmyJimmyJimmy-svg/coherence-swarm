@@ -190,8 +190,8 @@ def _set_budget(root: Path, tid: str, n: float) -> None:
 
 # --- starting sessions ---
 
-WATCHED = False    # set by the commands someone runs (open, more, show, ...). Starts from `organism triad step` (cron)
-                   # or from a meter at the end of a session are unattended: nobody is watching them
+WATCHED = False    # set by the commands someone runs to act (open, more, follow, compare). Starts from step (cron), show
+                   # (polled by front-ends) or a meter at the end of a session are unattended: nobody is watching them
 
 
 def _start(root: Path, t: dict, seat: str, pipe: str, brief: str) -> tuple[int, str]:
@@ -818,7 +818,7 @@ def main(argv: list[str]) -> int:
         print(f"triads: {len(rows)}")
         return 0
     global WATCHED
-    WATCHED = cmd != "step"
+    WATCHED = cmd in ("open", "more", "follow", "compare")     # show is polled by front-ends: it watches nothing
     if cmd == "step":
         ap.add_argument("id", nargs="?")
         a = ap.parse_args(rest)
