@@ -60,8 +60,12 @@ mget() { jq -r "$1 // empty" <<<"$mjson"; }
 MDIR="$ROOT/$(mget .dir)"; MSTATUS="$(mget .status)"; MPIPE="$(mget .pipe)"; MMODEL="$(mget .model)"
 LOCKED="$(mget .pipe_locked)"
 MKIND="$(mget .kind)"
-if [[ "$DRY" -eq 0 && -n "${ORGANISM_MEMBER:-}" && "$($PY "$REGPY" get "$ORGANISM_MEMBER" kind 2>/dev/null)" == scout ]]; then
-  die "a scout starts nobody: it looks into one question and ends"
+if [[ "$DRY" -eq 0 ]]; then   # by $ORGANISM_MEMBER, and by the process tree, so that unsetting the variable does not hide it
+  for who in "${ORGANISM_MEMBER:-}" "$($PY "$KIT/core/registry/sessions.py" caller 2>/dev/null)"; do
+    if [[ -n "$who" && "$($PY "$REGPY" get "$who" kind 2>/dev/null)" == scout ]]; then
+      die "a scout starts nobody: it looks into one question and ends"
+    fi
+  done
 fi
 [[ "$MSTATUS" == RETIRED ]] && die "member $MEMBER is RETIRED"
 [[ -d "$MDIR" ]] || die "member directory missing: $MDIR"

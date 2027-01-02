@@ -65,6 +65,11 @@ no "not by a steward" env ORGANISM_MEMBER=steward-ops organism triad open xx "${
 play s <<<'{"a":[{"sleep":30}],"b":[{"sleep":30}],"c":[{"sleep":30}],"compare":[{}]}'; organism triad open solo "${Q[@]}" "${CCG[@]}" >/dev/null
 no "a scout sees no triad" env ORGANISM_MEMBER=solo-a organism triad show solo
 no "starts nobody" env ORGANISM_MEMBER=solo-a organism water steward-ops --task x
+STUB_RUN='env -u ORGANISM_MEMBER organism water steward-ops --task x >/dev/null 2>&1; echo "rc=$?"' organism triad open hide "${Q[@]}" "${CCG[@]}" >/dev/null
+for _ in $(seq 100); do [[ "$(cat logs/hide-[abc]-*.jsonl 2>/dev/null | grep -c '^rc=')" -ge 3 ]] && break; sleep 0.1; done
+check "nor when it unsets ORGANISM_MEMBER, on any of the three" test "$(cat logs/hide-[abc]-*.jsonl | grep -c '^rc=1$')" -ge 3
+check_not "so nothing was started" bash -c "grep '\"event\": \"launched\"' logs/water_audit.jsonl | grep -q '\"member\": \"steward-ops\"'"
+organism triad close hide >/dev/null 2>&1
 no "grows nobody" env ORGANISM_MEMBER=solo-a organism speciate subroot sub-x --parent steward-ops --binder x
 no "writes no wall" env ORGANISM_MEMBER=solo-a organism wall write --from solo-a --to root --type REPORT --cite F-CT-12 --anti-binder a --why-rejected b --resurrection c
 no "gets none" organism wall write --from root --to solo-b --type REPORT --cite F-CT-12 --anti-binder a --why-rejected b --resurrection c
