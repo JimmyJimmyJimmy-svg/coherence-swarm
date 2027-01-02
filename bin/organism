@@ -12,7 +12,7 @@ usage: organism <command> [args]   (every command takes --help)
 
   init <dir> [--name N]             create a new organism in <dir>
   doctor                            check tools, pipes, registry, hooks, rules, keys
-  status [<member-id>]              members, live sessions, pending walls
+  status [<member-id>] [--json]     members, live sessions, pending walls
   speciate steward|subroot|certify  grow a new member (bounds: depth <= 3, children <= 5, disjoint owns)
   water <member-id> --task "..."    start a session for a member [--pipe P --model M --request ID --dry-run --wait --force]
   request open|list|show            what the owner asked for, and where it is now

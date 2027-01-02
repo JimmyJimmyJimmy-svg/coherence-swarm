@@ -122,6 +122,8 @@ check "without the helper: refused, with a way out" bash -c "[ $rc = 1 ] && grep
 STUB_STARTS=nobody organism water steward-ops --task t --pipe codex --wait >/dev/null
 check "a Codex session starts members through the helper too" grep -q '"sandboxed":"yes"' "$(ls -t logs/steward-ops-*.jsonl | head -1)"
 STUB_SLEEP=3 organism water sub-billing --task t >/dev/null
+check "status --json: every member" bash -c 'organism status --json | jq -e "map(.id) | index(\"root\") != null and index(\"sub-billing\") != null"'
+check "and the live session, for one" bash -c 'organism status sub-billing --json | jq -e "length == 1 and (.[0].live | length) == 1 and .[0].live[0].pid > 0"'
 check "from where processes are hidden, a live session stays live" bash -c "ORGANISM_PID_NS='pid:[1]' organism status sub-billing | grep -q 'live=[0-9]'"
 ORGANISM_PID_NS='pid:[1]' organism spend show >/dev/null
 check "and its record stays open" bash -c 'ls .organism/run/spend/*.json'

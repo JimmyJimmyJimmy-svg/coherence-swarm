@@ -4,7 +4,7 @@
   organism registry validate          exit 1 and list problems if the registry breaks a rule
   organism registry list              one line per member
   organism registry get <id> [field]  JSON of a member (or one field)
-  organism status [<id>]              members, live sessions and pending inbound walls
+  organism status [<id>] [--json]     members, live sessions and pending inbound walls
 """
 from __future__ import annotations
 
@@ -57,15 +57,25 @@ def main(argv: list[str]) -> int:
             print(json.dumps(m, indent=2))
         return 0
     if cmd == "status":
-        want = argv[1] if len(argv) > 1 else None
+        rest = [a for a in argv[1:] if a != "--json"]
+        want, as_json, rows = rest[0] if rest else None, "--json" in argv[1:], []
         live = sessions.alive(root)
         for m in r["members"]:
             if want and m["id"] != want or not want and m["kind"] == "scout" and m["status"] == "RETIRED":
                 continue
             pids = [str(e["pid"]) for e in live if e["member"] == m["id"]]
+            if as_json:
+                rows.append({"id": m["id"], "kind": m["kind"], "status": m["status"], "pipe": m["pipe"],
+                             "live": [{k: e.get(k) for k in ("pid", "pipe", "started_at", "request", "log")}
+                                      for e in live if e["member"] == m["id"]],
+                             "pending_walls": pending_inbound(root, m["id"]),
+                             "certified": bool(m.get("certification")) or m["kind"] in ("root", "scout")})
+                continue
             print(f"{m['id']:<24} {m['status']:<8} pipe={m['pipe']:<12} live={','.join(pids) or '-':<10} "
                   f"pending_walls={pending_inbound(root, m['id'])}"
                   f"{'' if m.get('certification') or m['kind'] in ('root', 'scout') else '  uncertified'}")
+        if as_json:
+            print(json.dumps(rows, indent=2, ensure_ascii=False))
         return 0
     print(__doc__, file=sys.stderr)
     return 2
