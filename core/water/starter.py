@@ -4,7 +4,8 @@
 A session started from inside a sandbox is locked in with its parent: it can neither save its own login nor set up a
 sandbox of its own. So water.sh starts one helper beside every sandboxed session, outside the sandbox, and
 `organism water` inside the session hands its arguments to it. The helper runs the same launch gate, so every check
-(one session per member, room, memory) holds as for any other start.
+(one session per member, room, memory, spend, a scout starts nobody) holds as for any other start; its environment is
+the one water.sh gave it, not the asking session's. --force is refused: it would stop another member's session.
 
   starter.py serve <dir> <pid>        run by water.sh; ends with the session <pid> and removes <dir>
   starter.py ask <dir> <water args>   run by water.sh inside the session; prints the gate's answer, returns its exit code
@@ -39,6 +40,9 @@ def _start(d: Path, ask: Path) -> None:
         try:
             a = json.loads(ask.read_text())
             args, cwd = [str(x) for x in a["args"]], a["cwd"]
+            if any(x == "--force" or x.startswith("--force=") for x in args):
+                raise ValueError("--force is not passed on from a sandbox: a session inside one does not stop another "
+                                 "member's session. Write a wall to that member, or to its parent")
             env = {**os.environ, **{k: str(v) for k, v in a.get("env", {}).items() if k in PASSED_ON}}
             env.pop("ORGANISM_STARTER", None)
             rc = subprocess.run(["bash", str(HERE / "water.sh"), *args], cwd=cwd, env=env, stdin=subprocess.DEVNULL,

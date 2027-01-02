@@ -108,6 +108,9 @@ check "and gets the gate's answer" contains "$(nested .answer)" "WATERING sub-bi
 for _ in $(seq 50); do organism status sub-billing | grep -q "live=-" && break; sleep 0.2; done   # let that one finish
 STUB_STARTS=sub-billing STUB_STARTS_ARGS="--wait" organism water steward-ops --task t --pipe grok --wait >/dev/null
 check "a nested --wait returns the exit code" contains "$(nested .answer)" "exit: 0"
+STUB_STARTS=sub-billing STUB_STARTS_ARGS="--force" organism water steward-ops --task t --pipe grok --wait >/dev/null
+check "a sandboxed session cannot --force" test "$(nested .rc)" = 1
+check "and is told why" contains "$(nested .answer)" "--force is not passed on from a sandbox"
 STUB_STARTS=nobody organism water steward-ops --task t --pipe grok --wait >/dev/null
 check "the Grok session was marked as sandboxed" grep -q '"sandboxed":"yes"' "$(ls -t logs/steward-ops-*.jsonl | head -1)"
 check "the member it started was not" grep -q '"sandboxed":""' "$(ls -t logs/sub-billing-*.jsonl | head -1)"
